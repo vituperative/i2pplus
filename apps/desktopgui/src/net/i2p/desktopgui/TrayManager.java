@@ -44,9 +44,9 @@ abstract class TrayManager {
      * <p>True to build Swing menu items, false for plain AWT.
      */
     protected final boolean _useSwing;
-    ///The tray area, or null if unsupported
+    /** <p>The tray area, or null when the platform has none. */
     protected SystemTray tray;
-    ///Our tray icon, or null if unsupported
+    /** <p>Our tray icon, or null when the platform has none. */
     protected TrayIcon trayIcon;
     /**
      * <p>Whether tray notifications are currently shown, defaults to true.

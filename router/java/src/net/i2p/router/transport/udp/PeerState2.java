@@ -151,6 +151,30 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
     static final long PATH_CHALLENGE_DELAY = 5*1000L;
 
     /**
+     * <p>Stat name for a path response from the host we challenged that did not
+     * echo that challenge.
+     * <p>A constant, like the two below it, so the write here and the registration
+     * in the transport cannot drift apart. {@code addRateData()} drops the sample
+     * for a name nobody created, so a write with no registration reports nothing
+     * while looking like a working counter - all three were in that state.
+     *
+     * @since 0.9.72+
+     */
+    static final String STAT_PATH_RESPONSE_MISMATCH = "udp.pathResponseMismatch";
+    /**
+     * <p>Stat name for how long a complete multi-fragment message took to arrive, in ms.
+     *
+     * @since 0.9.72+
+     */
+    static final String STAT_RECEIVED_COMPLETE_TIME = "udp.receivedCompleteTime";
+    /**
+     * <p>Stat name for how many fragments went into a fully received message.
+     *
+     * @since 0.9.72+
+     */
+    static final String STAT_RECEIVED_COMPLETE_FRAGMENTS = "udp.receivedCompleteFragments";
+
+    /**
      * <p>MIN_SSU_IPV4_MTU.
      */
     public static final int MIN_SSU_IPV4_MTU = 1292;
@@ -1326,8 +1350,8 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
             if (shouldLogDebug()) {
                 _log.debug("[SSU] Complete message received! " + state);
             }
-            _context.statManager().addRateData("udp.receivedCompleteTime", state.getLifetime(), state.getLifetime());
-            _context.statManager().addRateData("udp.receivedCompleteFragments", state.getFragmentCount(), state.getLifetime());
+            _context.statManager().addRateData(STAT_RECEIVED_COMPLETE_TIME, state.getLifetime(), state.getLifetime());
+            _context.statManager().addRateData(STAT_RECEIVED_COMPLETE_FRAGMENTS, state.getFragmentCount(), state.getLifetime());
             receiveMessage(state);
         } else if (messageExpired) {
             messagePartiallyReceived();
@@ -1490,7 +1514,7 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                                                    "[SSU] Path response rejected -> The reply is not our challenge" +
                                                    "\n* " + toShortString());
                             }
-                            _context.statManager().addRateData("udp.pathResponseMismatch", 1);
+                            _context.statManager().addRateData(STAT_PATH_RESPONSE_MISMATCH, 1);
                             // Keep the challenge we sent: the reply to it may still be
                             // on its way, and the next attempt usually aims at the
                             // same host id.

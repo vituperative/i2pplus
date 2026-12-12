@@ -32,6 +32,15 @@ class InboundMessageFragments {
     public InboundMessageFragments(RouterContext ctx) {
         _context = ctx;
         _context.statManager().createRateStat("udp.ignoreRecentDuplicate", "Take note that we received a packet for a recently completed message", "Transport [UDP]", UDPTransport.RATES);
+        // Both are written by PeerState2 as it reassembles a multi-fragment
+        // message, and both lost their registration here: addRateData() drops the
+        // sample for a name nobody created, so inbound message latency and the
+        // fragment counts behind it were measured and thrown away. Required,
+        // because createRateStat() registers only when stat.full is set.
+        _context.statManager().createRequiredRateStat(PeerState2.STAT_RECEIVED_COMPLETE_TIME,
+                "How long it takes to receive a full message (ms)", "Transport [UDP]", UDPTransport.RATES);
+        _context.statManager().createRequiredRateStat(PeerState2.STAT_RECEIVED_COMPLETE_FRAGMENTS,
+                "How many fragments go in a fully received message (count)", "Transport [UDP]", UDPTransport.RATES);
     }
 
     /**

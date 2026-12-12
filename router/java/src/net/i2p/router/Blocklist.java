@@ -199,8 +199,7 @@ public class Blocklist {
     public Blocklist(RouterContext context) {
         _context = context;
         _log = context.logManager().getLog(Blocklist.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(context);
+        _banLogger = BanLogger.get(context);
         _blocklistFeedFile = context.feedFile(BLOCKLIST_FEED_FILE);
         _haveIPv6 = TransportUtil.getIPv6Config(_context, "SSU") != TransportUtil.IPv6Config.IPV6_DISABLED &&
                     Addresses.isConnectedIPv6();

@@ -599,8 +599,7 @@ public class EstablishmentManager {
         _log = ctx.logManager().getLog(EstablishmentManager.class);
         _networkID = ctx.router().getNetworkID();
         _transport = transport;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _builder2 = transport.getBuilder2();
         _inboundStates = new ConcurrentHashMap<>();
         _outboundStates = new ConcurrentHashMap<>();

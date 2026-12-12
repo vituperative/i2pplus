@@ -340,8 +340,7 @@ class OutboundNTCP2State implements EstablishState {
     public OutboundNTCP2State(RouterContext ctx, NTCPTransport transport, NTCPConnection con) {
         _context = ctx;
         _log = ctx.logManager().getLog(getClass());
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _transport = transport;
         _con = con;
         _state = State.OB_INIT;

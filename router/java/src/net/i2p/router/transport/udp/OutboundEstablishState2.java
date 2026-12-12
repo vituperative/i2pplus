@@ -161,8 +161,7 @@ class OutboundEstablishState2 extends OutboundEstablishState implements SSU2Payl
                                    SessionKey introKey, RouterAddress ra, UDPAddress addr, int version) throws IllegalArgumentException {
         super(ctx, claimedAddress, remoteHostId, remotePeer, needIntroduction, introKey, addr);
         _transport = transport;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _version = version;
         if (claimedAddress != null) {
             try {

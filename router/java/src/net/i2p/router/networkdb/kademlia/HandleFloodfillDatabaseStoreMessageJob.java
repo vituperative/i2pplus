@@ -107,8 +107,7 @@ class HandleFloodfillDatabaseStoreMessageJob extends JobImpl {
                                                   FloodfillNetworkDatabaseFacade facade, long msgIDBloomXor) {
         super(ctx);
         _log = ctx.logManager().getLog(getClass());
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _message = receivedMessage;
         _from = from;
         _fromHash = fromHash;

@@ -332,8 +332,7 @@ public class NTCPTransport extends TransportImpl {
         super(ctx);
         _xdhFactory = xdh;
         _log = ctx.logManager().getLog(getClass());
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
 
         registerStats(ctx.statManager());
 

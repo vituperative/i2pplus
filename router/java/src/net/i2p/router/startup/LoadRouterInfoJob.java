@@ -56,8 +56,7 @@ class LoadRouterInfoJob extends JobImpl {
     public LoadRouterInfoJob(RouterContext ctx) {
         super(ctx);
         _log = ctx.logManager().getLog(LoadRouterInfoJob.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
     }
 
     /**

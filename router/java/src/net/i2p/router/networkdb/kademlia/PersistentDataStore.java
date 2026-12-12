@@ -124,8 +124,7 @@ public class PersistentDataStore extends TransientDataStore {
         _flat = ctx.getBooleanProperty(PROP_FLAT);
         _dbDir = getDbDir(dbDir);
         _facade = facade;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _readJob = new ReadJob();
         _context.jobQueue().addJob(_readJob);
         ctx.statManager().createRateStat("netDb.writeClobber", "How often we clobber a pending NetDb write", "NetworkDatabase", RATES);

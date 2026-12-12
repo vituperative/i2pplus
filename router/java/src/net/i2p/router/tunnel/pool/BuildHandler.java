@@ -1052,8 +1052,7 @@ public class BuildHandler implements Runnable {
         _log = ctx.logManager().getLog(getClass());
         _manager = manager;
         _exec = exec;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         // Queue size = 12 * share BW / 48K
         int sz = ctx.getProperty(PROP_MAX_QUEUE, _maxQueue);
         _inboundBuildMessages = new LinkedBlockingQueue<>(sz);

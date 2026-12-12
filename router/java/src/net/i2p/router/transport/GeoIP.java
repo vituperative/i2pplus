@@ -1897,8 +1897,7 @@ public class GeoIP {
             synchronized (GeoIP.class) {
                 bl = _banLogger;
                 if (bl == null) {
-                    bl = new BanLogger();
-                    bl.initialize(ctx);
+                    bl = BanLogger.get(ctx);
                     _banLogger = bl;
                 }
             }

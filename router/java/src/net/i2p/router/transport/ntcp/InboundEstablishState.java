@@ -181,7 +181,7 @@ class InboundEstablishState extends EstablishBase implements NTCP2Payload.Payloa
         _prevEncrypted = SimpleByteCache.acquire(AES_SIZE);
         _curEncrypted = SimpleByteCache.acquire(AES_SIZE);
         _payloadTmp = null; // Will be acquired when needed
-        _banLogger = new BanLogger();
+        _banLogger = BanLogger.get(ctx);
     }
 
     /**

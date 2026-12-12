@@ -491,8 +491,7 @@ public class RequestThrottler {
         this.cachedShouldThrottle = null;
         this.cachedShouldDisconnect = null;
         this.cachedShouldBlockOldRouters = null;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         // Initialize from config, Tuner will override at runtime
         _reqMinLimit = ctx.getProperty("i2p.tunnel.requestThrottle.minLimit", 10);
         _reqMaxLimit = ctx.getProperty("i2p.tunnel.requestThrottle.maxLimit", 300);

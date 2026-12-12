@@ -58,7 +58,7 @@ public class Banlist {
     /** <p>Port hopping offenses by IP address, with times. */
     private final ConcurrentHashMap<String, long[]> _portHoppingIPs;
     /** <p>Failed path verifications by peer hash, with times. */
-    private final ConcurrentHashMap<String, long[]> _pathFailures;
+    private final ConcurrentHashMap<Hash, long[]> _pathFailures;
     /**
      * <p>Most source addresses one offense tracker will hold at once. A
      * spoofed-source flood presents a new source per packet, so this ceiling,
@@ -1370,18 +1370,39 @@ public class Banlist {
         if (!_enableBadPacketBan) return;
         if (_context.router().getUptime() < _startupGrace) return;
         ip = offenseIP(ip);
-        countOffense(ip, badPacketReason(version), null, null, _context.clock().now());
+        countOffense(ip, version, null, _context.clock().now(), BAD_PACKET_REASON);
     }
 
     /**
-     * <p>The ban reason for a bad-packet strike, with the offender's version when
-     * one is known.
+     * <p>The reason words for a bad-packet strike, before the offender's version is
+     * appended. A bad packet is ambiguous - a version mismatch and a middlebox
+     * artifact look the same - which is why this strike sits behind a switch that
+     * is off by default.
      *
-     * @param version router version info, or null
-     * @return the reason for the ban log and the blocklist entry
+     * @since 0.9.72+
      */
-    private static String badPacketReason(String version) {
-        return version != null ? "Sending bad packets (" + version + ')' : "Sending bad packets";
+    private static final String BAD_PACKET_REASON = "Sending bad packets";
+
+    /**
+     * <p>The reason words for a protocol-fault strike, before the offender's version
+     * is appended. No peer has a reason to write a payload block whose address is
+     * all zeros, or whose options are shorter than the block is defined to carry,
+     * so this strike is charged whether the optional bad-packet ban is on or off.
+     *
+     * @since 0.9.72+
+     */
+    private static final String UNUSABLE_BLOCK_REASON = "Sending an unusable payload block";
+
+    /**
+     * <p>The ban reason for a strike, with the offender's version when one is known.
+     *
+     * @param base the words for what the source did, never null
+     * @param version router version info, or null when it is not known
+     * @return the reason for the ban log and the blocklist entry, never null
+     * @since 0.9.72+
+     */
+    static String banReason(String base, String version) {
+        return version != null ? base + " (" + version + ')' : base;
     }
 
     /**
@@ -1395,47 +1416,28 @@ public class Banlist {
      * to prune rather than two.
      *
      * @param ip the bare source address being counted, already through {@link #offenseIP(String)}
-     * @param reason the words for the ban, naming what the source did
+     * @param version the offender's version info, or null to look it up when the ban is written
      * @param hash the peer's router hash for the ban log, or null when the source is not an authenticated peer
-     * @param ri the peer's RouterInfo for the ban log, or null when it is not held locally
      * @param now current time in ms
+     * @param base the reason words for the strike, before the version is appended
      */
-    private void countOffense(String ip, String reason, Hash hash, RouterInfo ri, long now) {
-        long[] data = _badPacketIPs.get(ip);
-        if (data == null) {
-            // First offense from this source
-            addFirstOffense(_badPacketIPs, ip, now);
-            return;
-        }
-
-        // Check if within window
-        if (now - data[0] > _offenseWindow) {
-            // Window expired, reset count
-            data[0] = now;
-            data[1] = 1;
-        } else {
-            // Within window, increment
-            data[1]++;
-        }
-
-        if (data[1] < _maxOffenses) {return;}
-
+    private void countOffense(String ip, String version, Hash hash, long now, String base) {
+        if (!chargeOffense(_badPacketIPs, ip, now)) {return;}
+        // The netdb lookup waits for the ban: it is for the version and caps on the
+        // ban record, and this strike runs on the packet path, where it was a
+        // lookup for every offending packet of a source that would never be banned.
+        RouterInfo ri = hash != null ? _context.netDb().lookupRouterInfoLocally(hash) : null;
+        if (version == null && ri != null) {version = ri.getVersion();}
+        String reason = banReason(base, version);
         if (_log.shouldWarn()) {
             _log.warn("Banning [" + ip + "] -> " + reason);
         }
-
-        BanLogger banLogger = new BanLogger();
-        banLogger.initialize(_context);
         if (hash != null) {
-            banLogger.logBan(hash, ip, reason, _badPacketDuration, ri);
+            banLogger().logBan(hash, ip, reason, _badPacketDuration, ri);
         } else {
-            banLogger.logBan(ip, reason, _badPacketDuration);
+            banLogger().logBan(ip, reason, _badPacketDuration);
         }
-
         _context.blocklist().add(ip, reason);
-
-        // Remove from tracker
-        _badPacketIPs.remove(ip);
     }
 
     /**
@@ -1458,10 +1460,8 @@ public class Banlist {
         if (hash == null || observedIP == null) return;
         if (!_enableBadPacketBan) return;
         if (_context.router().getUptime() < _startupGrace) return;
-        RouterInfo ri = _context.netDb().lookupRouterInfoLocally(hash);
         String ip = offenseIP(observedIP);
-        if (version == null && ri != null) {version = ri.getVersion();}
-        countOffense(ip, badPacketReason(version), hash, ri, _context.clock().now());
+        countOffense(ip, version, hash, _context.clock().now(), BAD_PACKET_REASON);
     }
 
     /**
@@ -1486,12 +1486,8 @@ public class Banlist {
     public void protocolFault(Hash hash, String version, String observedIP) {
         if (hash == null || observedIP == null) return;
         if (_context.router().getUptime() < _startupGrace) return;
-        RouterInfo ri = _context.netDb().lookupRouterInfoLocally(hash);
         String ip = offenseIP(observedIP);
-        if (version == null && ri != null) {version = ri.getVersion();}
-        String reason = version != null ? "Sending an unusable payload block (" + version + ')' :
-                                          "Sending an unusable payload block";
-        countOffense(ip, reason, hash, ri, _context.clock().now());
+        countOffense(ip, version, hash, _context.clock().now(), UNUSABLE_BLOCK_REASON);
     }
 
     /**
@@ -1505,37 +1501,24 @@ public class Banlist {
         if (!_enablePortHoppingBan) return;
         if (_context.router().getUptime() < _startupGrace) return;
         ip = offenseIP(ip);
-        long now = _context.clock().now();
-
-        long[] data = _portHoppingIPs.get(ip);
-        if (data == null) {
-            addFirstOffense(_portHoppingIPs, ip, now);
-            return;
+        if (!chargeOffense(_portHoppingIPs, ip, _context.clock().now())) {return;}
+        String reason = PORT_HOP_REASON;
+        if (_log.shouldWarn()) {
+            _log.warn("Banning [" + ip + "] -> " + reason);
         }
-
-        if (now - data[0] > _offenseWindow) {
-            data[0] = now;
-            data[1] = 1;
-        } else {
-            data[1]++;
-        }
-
-        if (data[1] >= _maxOffenses) {
-            String reason = "Port hopping";
-
-            if (_log.shouldWarn()) {
-                _log.warn("Banning [" + ip + "] -> " + reason);
-            }
-
-            BanLogger banLogger = new BanLogger();
-            banLogger.initialize(_context);
-            banLogger.logBan(ip, reason, _badPacketDuration);
-
-            _context.blocklist().add(ip, reason);
-
-            _portHoppingIPs.remove(ip);
-        }
+        banLogger().logBan(ip, reason, _badPacketDuration);
+        _context.blocklist().add(ip, reason);
     }
+
+    /**
+     * <p>The reason recorded for a port-hop strike. A hop now and then is a NAT
+     * re-binding and is expected; hops on the order of once a minute, ongoing, are
+     * a peer behind a rotating proxy, and that is what the threshold in the
+     * offense window separates.
+     *
+     * @since 0.9.72+
+     */
+    private static final String PORT_HOP_REASON = "Port hopping";
 
     /**
      * <p>Record a port hopping attempt from an established peer, charged to the
@@ -1555,37 +1538,18 @@ public class Banlist {
         if (hash == null || observedIP == null) return;
         if (!_enablePortHoppingBan) return;
         if (_context.router().getUptime() < _startupGrace) return;
-        RouterInfo ri = _context.netDb().lookupRouterInfoLocally(hash);
         String ip = offenseIP(observedIP);
-        long now = _context.clock().now();
-
-        long[] data = _portHoppingIPs.get(ip);
-        if (data == null) {
-            addFirstOffense(_portHoppingIPs, ip, now);
-            return;
+        if (!chargeOffense(_portHoppingIPs, ip, _context.clock().now())) {return;}
+        // The lookup is for the caps on the ban record, so it waits for the ban:
+        // this strike is charged on the packet path, where it was a netdb lookup
+        // for every hop of a peer that was never going to be banned.
+        RouterInfo ri = _context.netDb().lookupRouterInfoLocally(hash);
+        String reason = PORT_HOP_REASON;
+        if (_log.shouldWarn()) {
+            _log.warn("Banning [" + ip + "] -> " + reason);
         }
-
-        if (now - data[0] > _offenseWindow) {
-            data[0] = now;
-            data[1] = 1;
-        } else {
-            data[1]++;
-        }
-
-        if (data[1] >= _maxOffenses) {
-            String reason = "Port hopping";
-
-            if (_log.shouldWarn()) {
-                _log.warn("Banning [" + ip + "] -> " + reason);
-            }
-
-            BanLogger banLogger = new BanLogger();
-            banLogger.initialize(_context);
-            banLogger.logBan(hash, ip, reason, _badPacketDuration, ri);
-
-            _context.blocklist().add(ip, reason);
-            _portHoppingIPs.remove(ip);
-        }
+        banLogger().logBan(hash, ip, reason, _badPacketDuration, ri);
+        _context.blocklist().add(ip, reason);
     }
 
     /**
@@ -1614,37 +1578,14 @@ public class Banlist {
     public boolean pathFailure(Hash hash, String observedIP) {
         if (hash == null || observedIP == null) return false;
         if (_context.router().getUptime() < _startupGrace) return false;
-        String key = hash.toBase64();
         long now = _context.clock().now();
-
-        long[] data = _pathFailures.get(key);
-        if (data == null) {
-            // First failure from this peer
-            addFirstOffense(_pathFailures, key, now);
-            return false;
-        }
-
-        if (now - data[0] > _offenseWindow) {
-            // Window expired, reset count
-            data[0] = now;
-            data[1] = 1;
-        } else {
-            data[1]++;
-        }
-
-        if (data[1] < _maxOffenses) {return false;}
-
+        if (!chargeOffense(_pathFailures, hash, now)) {return false;}
         String reason = "SSU2 path failure";
         if (_log.shouldWarn()) {
             _log.warn("Banning [" + hash.toShortBase64() + "] -> " + reason);
         }
-
-        BanLogger banLogger = new BanLogger();
-        banLogger.initialize(_context);
-        banLogger.logBan(hash, offenseIP(observedIP), reason, BANLIST_DURATION_PATH_FAILURE,
-                         _context.netDb().lookupRouterInfoLocally(hash));
-
-        _pathFailures.remove(key);
+        banLogger().logBan(hash, offenseIP(observedIP), reason, BANLIST_DURATION_PATH_FAILURE,
+                           _context.netDb().lookupRouterInfoLocally(hash));
         banlistRouter(hash, reason, null, null, now + BANLIST_DURATION_PATH_FAILURE);
         return true;
     }
@@ -1678,12 +1619,85 @@ public class Banlist {
      * already being counted.
      *
      * @param offenses the tracker to add to
-     * @param ip the bare source address being counted
+     * @param key the tracker's key - the bare source address, or the peer hash
      * @param now current time in ms, stored as the start of the offense window
      */
-    private void addFirstOffense(ConcurrentHashMap<String, long[]> offenses, String ip, long now) {
+    private static <K> void addFirstOffense(ConcurrentHashMap<K, long[]> offenses, K key, long now) {
         if (offenses.size() >= MAX_OFFENSE_TRACKING) {return;}
-        offenses.put(ip, new long[] {now, 1});
+        offenses.put(key, new long[] {now, 1});
+    }
+
+    /**
+     * <p>The count value that marks a source as already banned.
+     * <p>The entry is marked rather than removed, so the source cannot open a
+     * fresh window and ban itself again on the next strike; the age sweep drops
+     * the marker when the offense window is over, which is the point at which a
+     * source that has behaved starts being counted from scratch again.
+     *
+     * @since 0.9.72+
+     */
+    static final long OFFENSE_BANNED = -1;
+
+    /**
+     * <p>Add one offense to a source's window in one of the three trackers.
+     * <p>The entry used to be removed the moment it reached the threshold, so a
+     * source that kept offending opened a new window and crossed the threshold
+     * again every {@code maxOffenses} packets - one WARN, one ban record and one
+     * blocklist write for an address already on it, each time. One peer
+     * port-hopped 4,954 times in 12.5 minutes. Marking the source instead costs
+     * the same two longs the window already used, keeps the count from running
+     * past the threshold where it says nothing, and leaves one ban per window per
+     * source.
+     * <p>Synchronised on the entry: the count is a read-modify-write and the
+     * transport's receive threads charge the same source concurrently.
+     *
+     * @param offenses the tracker to charge
+     * @param key the tracker's key - the bare source address, or the peer hash for
+     *            the peer-keyed tracker, which is keyed on the Hash so a failing
+     *            peer does not cost a Base64 encoding per failure
+     * @param now current wall clock in ms
+     * @return true if this offense reached the threshold and the caller should ban
+     *         the source now; false if it was counted, already banned, or not tracked
+     * @since 0.9.72+
+     */
+    private <K> boolean chargeOffense(ConcurrentHashMap<K, long[]> offenses, K key, long now) {
+        long[] data = offenses.get(key);
+        if (data == null) {
+            // First offense from this source
+            addFirstOffense(offenses, key, now);
+            return false;
+        }
+        synchronized (data) {
+            if (data[1] == OFFENSE_BANNED) {return false;}
+            if (now - data[0] > _offenseWindow) {
+                // Window expired, start a new count
+                data[0] = now;
+                data[1] = 1;
+            } else {
+                data[1]++;
+            }
+            if (data[1] < _maxOffenses) {return false;}
+            data[1] = OFFENSE_BANNED;
+            return true;
+        }
+    }
+
+    /**
+     * <p>The ban log writer to record this ban with.
+     * <p>{@link BanLogger#get(RouterContext)} - the one logger for the router, not
+     * one per ban. BanLogger's initialization flag, its file writer and its
+     * singleton are static, so a second instance returns from {@code initialize()}
+     * without a context or a log file of its own, and every record it then writes
+     * loses the country, the reverse name and the RouterInfo caps that make the
+     * record worth reading - and the guard that drops a repeat of a ban already
+     * recorded, which needs that context. Building one per strike also took a lock
+     * and a directory check on the way to the ban.
+     *
+     * @return the writer, initialized against this context, never null
+     * @since 0.9.72+
+     */
+    private BanLogger banLogger() {
+        return BanLogger.get(_context);
     }
 
     /**
@@ -1708,7 +1722,7 @@ public class Banlist {
      * @param now current time in ms
      * @param offenses the tracker to prune
      */
-    private void pruneOffenses(long now, ConcurrentHashMap<String, long[]> offenses) {
+    private <K> void pruneOffenses(long now, ConcurrentHashMap<K, long[]> offenses) {
         try {
             offenses.entrySet().removeIf(e -> now - e.getValue()[0] > _offenseWindow);
         } catch (IllegalStateException ise) { /* next time... */ }

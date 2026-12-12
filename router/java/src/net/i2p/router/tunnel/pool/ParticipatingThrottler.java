@@ -258,8 +258,7 @@ public class ParticipatingThrottler {
         this.context = ctx;
         this.counter = new ObjectCounter<>();
         this._log = ctx.logManager().getLog(ParticipatingThrottler.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         // Initialize from config, Tuner will override at runtime.
         // Each read is clamped in the same expression so the raw value is
         // never stored and then overwritten unread.

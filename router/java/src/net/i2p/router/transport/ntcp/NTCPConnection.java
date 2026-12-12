@@ -406,8 +406,7 @@ public class NTCPConnection implements Closeable {
         _context = ctx;
         _log = ctx.logManager().getLog(getClass());
         if (_banLogger == null) {
-            _banLogger = new BanLogger();
-            _banLogger.initialize(ctx);
+            _banLogger = BanLogger.get(ctx);
         }
         _created = ctx.clock().now();
         _transport = transport;

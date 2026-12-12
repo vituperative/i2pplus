@@ -204,6 +204,50 @@ public class BanLogger {
     }
 
     /**
+     * <p>The ban logger to record a ban with, created and initialized once per router.
+     * <p>Not {@code new BanLogger()} followed by {@code initialize()}: the
+     * initialization flag, the file writer and the singleton are static, so only
+     * the instance that wins the first initialization gets a context and a log
+     * file. Every later instance returns from {@code initialize()} with neither,
+     * and the records it writes lose the country, the reverse name and the
+     * deferred RouterInfo fetch that would have filled them in - and the guard
+     * that drops a record for a peer already banlisted, which needs the context.
+     * Twenty-seven subsystems built their own, and one NTCP state class never
+     * called {@code initialize()} at all, so which records came out whole, and
+     * whether a repeat of the same ban was written a second time, depended on the
+     * order the constructors happened to run in. Measured on a live router: 9,701
+     * of 31,723 records in 2h22m repeat a hash already recorded, 200 of them one
+     * peer.
+     * <p>If initialization fails (no log directory), the failed instance is
+     * returned and the next call tries again, so a transient failure does not
+     * disable ban logging for the run.
+     *
+     * @param context the context whose log directory holds the ban logs, non-null
+     * @return the one logger, never null
+     * @since 0.9.72+
+     */
+    public static BanLogger get(RouterContext context) {
+        BanLogger rv = self;
+        if (rv == null) {
+            synchronized (INIT_LOCK) {
+                rv = self;
+                if (rv == null) {
+                    rv = new BanLogger();
+                    rv.initialize(context);
+                    // initialize() publishes the instance only when it opened the
+                    // writer; if another thread won the race, record through it.
+                    BanLogger winner = self;
+                    if (winner != null) {rv = winner;}
+                }
+            }
+        }
+        return rv;
+    }
+
+    /** <p>Guard for creating the one BanLogger instance. */
+    private static final Object INIT_LOCK = new Object();
+
+    /**
      * <p>Archive an existing log file from a previous session.
      * Called during initialization before opening a new writer.
      */

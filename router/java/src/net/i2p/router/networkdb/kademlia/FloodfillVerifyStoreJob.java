@@ -349,8 +349,7 @@ class FloodfillVerifyStoreJob extends JobImpl {
         _isLS2 = !_isRouterInfo && type != DatabaseEntry.KEY_TYPE_LEASESET;
         _type = type;
         _log = ctx.logManager().getLog(getClass());
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _sentTo = sentTo;
         _facade = facade;
         _ignore = Collections.synchronizedSet(new HashSet<>(8));

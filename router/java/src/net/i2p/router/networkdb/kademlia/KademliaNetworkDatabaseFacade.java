@@ -456,8 +456,7 @@ public abstract class KademliaNetworkDatabaseFacade extends NetworkDatabaseFacad
         }
 
         _elj = new ExpireLeasesJob(_context, this);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(context);
+        _banLogger = BanLogger.get(context);
         if (_log.shouldLog(Log.DEBUG)) {_log.debug("Created KademliaNetworkDatabaseFacade for DbId: " + _dbid);}
 
         /* stats */

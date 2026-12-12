@@ -188,8 +188,7 @@ public class Analysis extends JobImpl implements RouterApp, Runnable {
         super(ctx);
         _context = ctx;
         _log = ctx.logManager().getLog(Analysis.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _cmgr = mgr;
         _persister = new PersistSybil(ctx);
         _familyExemptPoints24.add("SUNYSB");

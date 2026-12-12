@@ -109,8 +109,7 @@ class InboundEstablishState2 extends InboundEstablishState implements SSU2Payloa
                                   UDPPacket packet) throws GeneralSecurityException {
         super(ctx, (InetSocketAddress) packet.getPacket().getSocketAddress());
         _transport = transport;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         DatagramPacket pkt = packet.getPacket();
         _aliceSocketAddress = (InetSocketAddress) pkt.getSocketAddress();
         byte[] introKey = transport.getSSU2StaticIntroKey();

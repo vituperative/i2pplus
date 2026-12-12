@@ -142,8 +142,7 @@ public class FloodfillPeerSelector extends PeerSelector {
     public FloodfillPeerSelector(RouterContext ctx, KademliaNetworkDatabaseFacade facade) {
         super(ctx);
         _facade = facade;
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         createRotationStats(ctx.statManager(), RATES);
     }
 

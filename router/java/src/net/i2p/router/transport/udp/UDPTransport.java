@@ -566,8 +566,7 @@ public class UDPTransport extends TransportImpl {
         _networkID = ctx.router().getNetworkID();
         _xdhFactory = xdh;
         _log = ctx.logManager().getLog(UDPTransport.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(ctx);
+        _banLogger = BanLogger.get(ctx);
         _peersByIdent = new ConcurrentHashMap<>(128);
         _peersByRemoteHost = new ConcurrentHashMap<>(128);
         _peersByConnID = (xdh != null) ? new ConcurrentHashMap<>(32) : null;

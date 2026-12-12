@@ -63,8 +63,7 @@ public class FloodfillDatabaseLookupMessageHandler implements HandlerJobBuilder 
         _context = context;
         _facade = facade;
         _log = context.logManager().getLog(FloodfillDatabaseLookupMessageHandler.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(context);
+        _banLogger = BanLogger.get(context);
         registerLookupStats(_context.statManager());
     }
 

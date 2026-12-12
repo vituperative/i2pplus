@@ -344,8 +344,18 @@ if [ "${#SRCFILES[@]}" -eq 0 ]; then echo "no *.java under $ROOT" >&2; exit 2; f
 # The package list is read from build.xml rather than hardcoded, so it cannot
 # drift from the javadoc target. --all skips this and keeps the whole tree,
 # which is how apps/pack200 (our own port, but never published) is audited.
+BUILD_XML="$ROOT/build.xml"
+
+# --- doclint groups: the same ones the build turns on -----------------------
+# The published javadoc runs with the html group off, because the package docs
+# carry inline SVG diagrams and the JDK 8 doclint reports every svg element as
+# an unknown tag (build.xml says why). A run with -Xdoclint:all reports ~100 of
+# those as errors, and errors make the warning count unreliable, so the flags
+# come out of the build's own <javadoc> task instead of being hardcoded here.
+DOCLINT=$(python3 "$(dirname "$0")/javadoc-doclint.py" "$BUILD_XML" 2>/dev/null)
+[ -n "$DOCLINT" ] || DOCLINT="-Xdoclint:all"
+
 if [ "$ALL" = 0 ]; then
-  BUILD_XML="$ROOT/build.xml"
   if [ ! -f "$BUILD_XML" ]; then
     echo "no $BUILD_XML -- cannot determine the ant javadoc package list" >&2
     echo "  re-run with --all to scan the whole tree instead" >&2
@@ -430,13 +440,14 @@ done
 
 # One file per @arg keeps the command line well under ARG_MAX on a tree this
 # size; javadoc is happy with an @file list.
-# Does this javadoc actually run doclint's html group on this tree? A javadoc
+# Does this javadoc actually run doclint on this tree? A javadoc
 # that cannot compile its input emits NO doclint findings at all, and javadoc
 # newer than the tree's language level stops reporting whole check groups (a
 # bare '>' in prose has not been an html error since JDK 21) - both read as a
 # clean "0 errors, 0 warnings". Rather than pinning a version, ask the tool to
-# catch a defect this tree's debt is full of. If it cannot, its verdict on the
-# tree is worthless.
+# catch defects in the groups this run actually enables: the probe carries one
+# html defect and two missing tags, so a javadoc that reports neither is blind
+# and its verdict on the tree is worthless.
 mkdir -p "$OUT/probe"
 cat > "$OUT/probe/Probe.java" <<'PROBE'
 /**
@@ -449,18 +460,20 @@ public class Probe {
     public int probe(int unused) {return 0;}
 }
 PROBE
-"$JAVADOC_BIN" -Xdoclint:all -package -quiet -d "$OUT/probe/doc" "$OUT/probe/Probe.java" > "$OUT/probe/log" 2>&1
-if [ "$(grep -cE ': error:' "$OUT/probe/log")" -eq 0 ]; then
-  echo "  !! TOOL FAILURE: $JAVADOC_BIN does not report the html defect in the probe" >&2
-  echo "     (a bare '>' in prose), so it cannot see a large part of this tree's" >&2
-  echo "     doclint debt and its counts are not a clean bill. Use the javadoc that" >&2
-  echo "     matches the tree's language level (see build.xml's javac.version)." >&2
+"$JAVADOC_BIN" $DOCLINT -package -quiet -d "$OUT/probe/doc" "$OUT/probe/Probe.java" > "$OUT/probe/log" 2>&1
+if [ "$(grep -cE ': (error|warning):' "$OUT/probe/log")" -eq 0 ]; then
+  echo "  !! TOOL FAILURE: $JAVADOC_BIN reports nothing for the probe" >&2
+  echo "     (a bare '>' in prose, and a method with no @param or @return), under" >&2
+  echo "     the flags this run uses: $DOCLINT" >&2
+  echo "     A javadoc that cannot see those cannot see this tree's doclint debt," >&2
+  echo "     so its counts are not a clean bill. Use the javadoc that matches the" >&2
+  echo "     tree's language level (see build.xml's javac.version)." >&2
   echo "     javadoc: $(command -v "$JAVADOC_BIN") | $("$JAVADOC_BIN" -J-version 2>&1 | head -1)" >&2
   exit 3
 fi
 
 printf '%s\n' "${SRCFILES[@]}" > "$OUT/files"
-"$JAVADOC_BIN" -Xdoclint:all -package -nodeprecated -nosince \
+"$JAVADOC_BIN" $DOCLINT -package -nodeprecated -nosince \
         -Xmaxwarns 1000000 -Xmaxerrs 1000000 -encoding utf-8 -quiet \
         -d "$OUT/doc" \
         -sourcepath "$SP" \
@@ -493,7 +506,7 @@ fi
 # The binary is part of the provenance for the same reason: a run with a javadoc
 # that cannot compile this tree reports nothing, and the page must say which
 # javadoc was asked.
-TOOL_INFO="$JAVADOC_BIN -Xdoclint:all -package -Xmaxwarns 1000000 -Xmaxerrs 1000000"
+TOOL_INFO="$JAVADOC_BIN $DOCLINT -package -Xmaxwarns 1000000 -Xmaxerrs 1000000"
 
   # --- report ----------------------------------------------------------------
 ROOT_ABS=$(cd "$ROOT" && pwd)

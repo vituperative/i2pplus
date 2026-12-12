@@ -2632,6 +2632,42 @@ public class Detached {
        not any(pad.is_vendored(p) for p in ours), str(len(ours)))
 
 
+def test_doclint_groups():
+    """javadoc-doclint.py: the measurement runs the groups the build lints.
+
+    The build writes `-Xdoclint:-html`, which JDK 8 reads as "no groups at all" -
+    a run that lints nothing reports a clean tree. The flag has to come back in
+    the absolute form so both generators mean the same thing by it.
+    """
+    def build(param):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'build.xml')
+            open(p, 'w').write(
+                '<project><target name="javadoc-stock"><javadoc access="package"'
+                ' additionalparam="%s"/></target></project>' % param)
+            return load_module('javadoc-doclint').flag(
+                load_module('javadoc-doclint').specs(p))
+    ok('the build\'s -html carve-out comes back as an absolute group set',
+       build('-notimestamp -Xdoclint:-html') == '-Xdoclint:all,-html',
+       build('-notimestamp -Xdoclint:-html'))
+    ok('no doclint flag in the build means the javadoc default, all',
+       build('-notimestamp -quiet') == '-Xdoclint:all', build('-notimestamp -quiet'))
+    ok('an explicit all stays all',
+       build('-Xdoclint:all') == '-Xdoclint:all', build('-Xdoclint:all'))
+    ok('a later all re-enables a group an earlier flag turned off',
+       build('-Xdoclint:-html -Xdoclint:all') == '-Xdoclint:all',
+       build('-Xdoclint:-html -Xdoclint:all'))
+    ok('two carve-outs both survive',
+       build('-Xdoclint:-html,-missing') == '-Xdoclint:all,-html,-missing',
+       build('-Xdoclint:-html,-missing'))
+    # the real build.xml: html off is deliberate there (inline SVG package docs),
+    # so a checker that lints html reports ~100 errors nobody has to fix.
+    real = load_module('javadoc-doclint')
+    flag = real.flag(real.specs(os.path.join(HERE, '..', '..', '..', 'build.xml')))
+    ok('the real build.xml yields the same groups the javadoc task runs',
+       flag == '-Xdoclint:all,-html', flag)
+
+
 def test_scope_reader():
     """The published scope comes from the <javadoc> task, not the target named
     javadoc. That target runs the fork; the ant task with the <group> selectors
@@ -2730,6 +2766,7 @@ def main():
     test_first_paragraph()
     test_scope_reader()
     test_detached_blocks()
+    test_doclint_groups()
     print('%d failure(s)' % len(FAILS))
     return 1 if FAILS else 0
 

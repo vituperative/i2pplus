@@ -2394,6 +2394,10 @@
         <include name="**/*.config.d/"/>
         <include name="**/test-i2psnark-lookup/**"/>
         <include name="**/test-i2psnark-lookup/"/>
+        <include name="**/PrivateKeys/**"/>
+        <include name="**/PrivateKeys/"/>
+        <include name="**/run/**"/>
+        <include name="**/run/"/>
         <exclude name="installer/resources/**"/>
         <exclude name="dist/**"/>
         <exclude name="**/node_modules/**"/>

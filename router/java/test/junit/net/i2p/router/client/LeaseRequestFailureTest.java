@@ -151,6 +151,13 @@ public class LeaseRequestFailureTest {
         when(_ctx.netDb()).thenReturn(mock(FloodfillNetworkDatabaseFacade.class));
 
         when(_ctx.getRouterDir()).thenReturn(_tmpDir);
+        // A session that establishes builds a netdb facade, and that builds a ban
+        // logger under the log directory. Unstubbed the mock answers null, and
+        // File(null, "sessionbans") is relative - the ban log would land in the
+        // module directory instead of here.
+        File logDir = new File(_tmpDir, "logs");
+        assertTrue(logDir.mkdirs());
+        when(_ctx.getLogDir()).thenReturn(logDir);
         when(_ctx.getProperty(anyString(), anyInt())).thenReturn(0);
         when(_ctx.getProperty(anyString(), anyLong())).thenReturn(0L);
         when(_ctx.getProperty(anyString(), anyString())).thenReturn(null);

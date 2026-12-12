@@ -91,6 +91,13 @@ public class PublishLocalLeaseSetTest {
         when(_ctx.netDb()).thenReturn(mainDb);
 
         when(_ctx.getRouterDir()).thenReturn(_tmpDir);
+        // The netdb facade builds a ban logger, and that writes under the log
+        // directory. Unstubbed, the mock answers null, and File(null, "sessionbans")
+        // is a relative path - the ban log then lands in the module directory
+        // instead of here.
+        File logDir = new File(_tmpDir, "logs");
+        assertTrue(logDir.mkdirs());
+        when(_ctx.getLogDir()).thenReturn(logDir);
         when(_ctx.getProperty(anyString(), anyInt())).thenReturn(0);
         when(_ctx.getProperty(anyString(), anyLong())).thenReturn(0L);
         when(_ctx.getProperty(anyString(), anyString())).thenReturn(null);

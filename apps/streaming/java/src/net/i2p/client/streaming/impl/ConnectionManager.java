@@ -823,9 +823,9 @@ class ConnectionManager {
      */
     static void registerNoLeaseSetStats(StatManager sm) {
         sm.createRequiredRateStat("stream.con.noLeaseSetStatus",
-                "Sends refused by the router for want of a LeaseSet (count)", "Stream", RATES);
+                "Sends refused, no LeaseSet (count)", "Stream", RATES);
         sm.createRequiredRateStat("stream.con.noLeaseSetAbandoned",
-                "Connects ended by the router's No LeaseSet report (count)", "Stream", RATES);
+                "Connects ended by No LeaseSet (count)", "Stream", RATES);
         // The count says how often the router sends us away; this says what being
         // sent away costs. Measured live on 2026-12-12, 12 connects a minute ended
         // this way across 17 destinations, while the per-destination cooldown parked
@@ -833,8 +833,7 @@ class ConnectionManager {
         // from the handshake. Whether that churn deserves a harder penalty is a
         // decision this number, not the count, settles.
         sm.createRequiredRateStat("stream.con.noLeaseSetConnectMs",
-                "How long a connect ran before the router's No LeaseSet report ended it (ms)",
-                "Stream", RATES);
+                "No-LeaseSet connect runtime (ms)", "Stream", RATES);
     }
 
     /**

@@ -90,6 +90,23 @@ public class NoLeaseSetStatRegistrationTest {
     }
 
     /**
+     * <p>Every description fits a graph label. The stats page and the graph images
+     * both render the description, and a long one comes back truncated to an
+     * unreadable prefix - the tree's median description is 43 characters, so this
+     * family keeps to 45.
+     */
+    @Test
+    public void everyDescriptionFitsAGraphLabel() {
+        StatManager sm = new StatManager(I2PAppContext.getGlobalContext());
+        ConnectionManager.registerNoLeaseSetStats(sm);
+        for (String name : new String[] {STATUS, ABANDONED, CONNECT_MS}) {
+            String description = sm.getRate(name).getDescription();
+            assertTrue(name + " description is " + description.length() + " chars",
+                       description.length() <= 45);
+        }
+    }
+
+    /**
      * <p>Why registration matters: a sample against an unregistered name is dropped,
      * so the rate stays empty, while the same sample against a registered name is
      * counted. Without this control the test above would only prove that a name

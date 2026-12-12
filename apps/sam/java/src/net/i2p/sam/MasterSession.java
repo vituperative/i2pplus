@@ -120,8 +120,9 @@ class MasterSession extends SAMv3StreamSession implements SAMDatagramReceiver, S
      * @param nick unique nickname for this subsession
      * @param style protocol style: "STREAM", "DATAGRAM", "DATAGRAM2",
      *              "DATAGRAM3" or "RAW"
-     * @param props session properties
-     *              (PORT required for DATAGRAM/RAW; LISTEN_PORT, LISTEN_PROTOCOL optional)
+     * @param props the properties to bind for this subsession, holding no
+     *              DESTINATION; PORT is required for DATAGRAM and RAW, while
+     *              LISTEN_PORT and LISTEN_PROTOCOL are optional
      * @return null on success, or a descriptive error message
      */
     public synchronized String add(String nick, String style, Properties props) {

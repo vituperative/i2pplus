@@ -2879,6 +2879,35 @@ public class Tuner extends SimpleTimer2.TimedEvent {
     }
 
     /**
+     * <p>Would a timeout-rate ramp take the budget off the floor its own
+     * measurements support?
+     * <p>True while the budget sits within one step of that floor. The decrease
+     * branch of {@code BuildRequestTimeoutParam.computeTarget} floors itself at the
+     * measured floor, and the timeout-rate ramps raise by one step, so a budget
+     * resting at the floor is walked one step up by a ramp and pulled straight back
+     * down by the decrease on the next pass. Measured live over 2h08m: the budget
+     * moved 343 times with 178 direction reversals, a change every 22 seconds,
+     * bouncing between the floor and one step above it while the timeout-rate
+     * signal driving both branches never changed state.
+     * <p>A ramp is not evidence about the tail the floor is built from - the floor
+     * already counts the replies that arrived after their deadline - so raising
+     * from it on the timeout rate alone undoes itself. The aggressive ramp at a
+     * timeout rate above 30% is not gated: that is the state where the budget may
+     * genuinely have to climb out.
+     *
+     * @param currentMs the budget the parameter holds now
+     * @param floorMs the floor the current measurements support, as returned by
+     *                {@link #buildBudgetFloorMs(double, double, double, double, int, int)}
+     * @param stepMs the parameter's step, the most a ramp may move it in a cycle
+     * @return true while the budget sits within one step of the measured floor, so
+     *         a ramp raise would lift it off the band the measurements support
+     * @since 0.9.72+
+     */
+    static boolean rampLeavesMeasuredFloor(int currentMs, int floorMs, int stepMs) {
+        return currentMs <= floorMs + stepMs;
+    }
+
+    /**
      * <p>Share of the builds this router gave up on that the network answered anyway.
      * <p>A late answer is also an expired build - {@code tunnel.buildClientLate} is
      * written when a reply arrives after the build it belongs to has already expired -
@@ -2927,8 +2956,8 @@ public class Tuner extends SimpleTimer2.TimedEvent {
      * <p>How many cycles in a row a move opposite to the last one has to be asked
      * for before it is applied.
      *
-     * <p>Two, because one cycle of a stat is noise: the Tuner runs every five
-     * seconds, and a param sitting on a branch boundary of its own
+     * <p>Two, because one cycle of a stat is noise: the Tuner runs every
+     * {@link #SLOW_CYCLE_MS}, and a param sitting on a branch boundary of its own
      * {@code computeTarget()} alternates direction on consecutive passes. Live
      * over one log rotation, {@code netdb.maxSearchTime} moved 44 times, 10 of
      * them straight back to where the previous pass had just put it, and
@@ -2939,6 +2968,33 @@ public class Tuner extends SimpleTimer2.TimedEvent {
     static final int REVERSAL_CONFIRM_CYCLES = 2;
 
     /**
+     * <p>How many cycles in a row a move that walks the param back over ground its
+     * last move just covered has to be asked for before it is applied.
+     * <p>One full stat window, because that is the shortest interval in which the
+     * signal can be re-measured: the slow cycle runs every {@link #SLOW_CYCLE_MS}
+     * while the fastest bucket a rule reads is {@link #STAT_PERIOD}, so four passes
+     * are the same closed window read four times. An undo asked for twice is still
+     * the window that produced the move being undone; an undo asked for across a
+     * whole window is a signal that has genuinely turned around.
+     * <p>Measured live over 2h08m: {@code i2p.tunnel.build.requestTimeout} moved
+     * 343 times with 178 reversals, a direction change every 43 seconds, and the
+     * ask alternated on a period of three passes - long enough to clear two
+     * confirmation cycles every time, so the gate delayed the churn without
+     * damping it. 88% of all 1,989 param writes in that window moved by no more
+     * than one step, and 30% of consecutive writes went back the way the previous
+     * one came.
+     */
+    static final int UNDO_CONFIRM_CYCLES = (int) (STAT_PERIOD / SLOW_CYCLE_MS);
+
+    /**
+     * <p>Sentinel for a parameter that has not applied a move yet, so there is no
+     * earlier value to walk back to. It is deliberately a value no parameter
+     * holds: every range the Tuner applies is a timeout, a count, a size or a
+     * small factor, and none of them reaches this low.
+     */
+    static final int NO_PREVIOUS_MOVE = Integer.MIN_VALUE;
+
+    /**
      * <p>Decide whether this cycle's target may be applied, or whether the param
      * is held where it is because the move reverses the last one and has not
      * been asked for often enough to be believed.
@@ -2946,7 +3002,10 @@ public class Tuner extends SimpleTimer2.TimedEvent {
      * the factory default while the stat has turned against that divergence,
      * are never held: a trend still moves every cycle and the recovery path
      * stays as fast as it was. Only a fresh reversal is made to wait for
-     * confirmation.
+     * confirmation, and a reversal that only walks the param back over the ground
+     * its last move covered - {@link #undoesMove(int, int, int)} - has to wait a
+     * full stat window, because that is the shortest interval in which the signal
+     * can have changed its mind.
      *
      * @param current the value the param holds now
      * @param target the value this cycle's {@code computeTarget()} asked for,
@@ -2957,17 +3016,48 @@ public class Tuner extends SimpleTimer2.TimedEvent {
      *                   instead of making this opposite move, 0 or more
      * @param recovery true when the move rolls back a divergence the stat has
      *                 turned against, which is never held
+     * @param undoesLastMove true when the target falls inside the span the last
+     *                       applied move covered, which needs the longer
+     *                       confirmation, see {@link #UNDO_CONFIRM_CYCLES}
      * @return the value to apply, or {@code current} to leave the param where
      *         it is
      * @since 0.9.72+
      */
     static int confirmReversal(int current, int target, int lastDir, int heldCycles,
-                               boolean recovery) {
+                               boolean recovery, boolean undoesLastMove) {
         if (target == current) {return current;}
         if (recovery || lastDir == 0) {return target;}
         int dir = target > current ? 1 : -1;
         if (dir == lastDir) {return target;}
-        return heldCycles + 1 >= REVERSAL_CONFIRM_CYCLES ? target : current;
+        int needed = undoesLastMove ? UNDO_CONFIRM_CYCLES : REVERSAL_CONFIRM_CYCLES;
+        return heldCycles + 1 >= needed ? target : current;
+    }
+
+    /**
+     * <p>Does this move walk the param back over ground its last move just
+     * covered?
+     * <p>True when the target falls between the value the param held before its
+     * last applied move and the value it holds now, inclusive: the move undoes
+     * part or all of that move rather than continuing past it. A target beyond
+     * the pre-move value is a signal that has moved somewhere the param has not
+     * been since, which is evidence of a real turnaround and is not treated as
+     * an undo.
+     * <p>This is what separates the two cases the reversal gate used to treat
+     * alike: a param whose signal straddles one threshold, which asks for the
+     * undo on every other pass forever, and a param whose signal has genuinely
+     * turned around, which asks for a value clear of where it last stood.
+     *
+     * @param current the value the param holds now
+     * @param target the value this cycle asked for
+     * @param preMoveValue the value the param held before its last applied move,
+     *                     or {@link #NO_PREVIOUS_MOVE} when it has never moved
+     * @return true if the move retraces the last one
+     * @since 0.9.72+
+     */
+    static boolean undoesMove(int current, int target, int preMoveValue) {
+        if (preMoveValue == NO_PREVIOUS_MOVE) {return false;}
+        return target >= Math.min(current, preMoveValue) &&
+               target <= Math.max(current, preMoveValue);
     }
 
     /**
@@ -3519,6 +3609,16 @@ public class Tuner extends SimpleTimer2.TimedEvent {
          * @since 0.9.72+
          */
         private int _lastMoveDir;
+
+        /**
+         * <p>The value this param held before its most recent applied move, so a
+         * later move can be recognised as walking back over the ground that move
+         * covered. Updated on every applied move, and read only while
+         * {@link #_lastMoveDir} says the param has moved.
+         *
+         * @since 0.9.72+
+         */
+        private int _preMoveValue = NO_PREVIOUS_MOVE;
 
         /**
          * <p>How many cycles in a row this param has been asked to move the opposite
@@ -5291,18 +5391,24 @@ public class Tuner extends SimpleTimer2.TimedEvent {
                 else
                     target = Math.min(target, current + fastStep);
             }
-            target = confirmReversal(current, target, _lastMoveDir, _reversalCycles, recovery);
+            boolean undoes = undoesMove(current, target, _preMoveValue);
+            int needed = undoes ? UNDO_CONFIRM_CYCLES : REVERSAL_CONFIRM_CYCLES;
+            target = confirmReversal(current, target, _lastMoveDir, _reversalCycles, recovery,
+                                     undoes);
             if (target == current) {
                 // Held. Count the cycle so a reversal that persists still lands, and
                 // say nothing: a move that was not made has no reason line to report.
                 _reversalCycles++;
                 if (_log.shouldDebug()) {
                     _log.debug("Held the reversal for " + _name + " -> Asked for " + target +
-                               " again, confirming on pass " + (_reversalCycles + 1) + " of " +
-                               REVERSAL_CONFIRM_CYCLES);
+                               " again, pass " + (_reversalCycles + 1) + " of " + needed +
+                               (undoes ? "\n* Retraces the last move" : ""));
                 }
                 return;
             }
+            // Remember what this move walked away from, so the next pass can tell a
+            // move that walks it back from one that goes somewhere new.
+            _preMoveValue = current;
             _lastMoveDir = target > current ? 1 : -1;
             _reversalCycles = 0;
             noteSignalWindowReuse();
@@ -13547,13 +13653,17 @@ public class Tuner extends SimpleTimer2.TimedEvent {
             if (observed > 30)
                 return Math.min(_max, current + _step * 2);
 
-            // Moderate timeout rate (15-30%) + low success or builds backed up: increase
-            if (observed > 15 && (buildsBackedUp ||
+            // Moderate timeout rate (15-30%) + low success or builds backed up: increase.
+            // Gated on the floor: at the floor the decrease branch above undoes this
+            // raise on the next pass, and the two walk the budget across the boundary
+            // every cycle - see rampLeavesMeasuredFloor().
+            if (observed > 15 && !rampLeavesMeasuredFloor(current, floor, _step) &&
+                (buildsBackedUp ||
                 buildsWeak(buildSuccess)))
                 return Math.min(_max, current + _step);
 
             // Tunnel tests slow + timeout rate elevated: network latency is high
-            if (tunnelSlow && observed > 10)
+            if (tunnelSlow && observed > 10 && !rampLeavesMeasuredFloor(current, floor, _step))
                 return Math.min(_max, current + _step);
 
             // Storm cleared (concurrentBuilds < 5) + low timeout rate + no backlog = decrease aggressively

@@ -57,6 +57,13 @@ public class TunerBuildBudgetFloorTest {
     private static final int AT_FLOOR = 5000;
 
     /**
+     * <p>The floor the 2026-12-12 window supports: late answers averaged 22,249 ms
+     * at a 8.9% share of expired builds, so the late term asks for 22,249 less the
+     * 15,000 ms headroom {@code BuildExecutor} adds on top of this parameter.
+     */
+    private static final int FLOOR_LIVE = 7249;
+
+    /**
      * <p>The live state is a defect, not a setting: the floor is below what a
      * successful build took.
      */
@@ -352,5 +359,65 @@ public class TunerBuildBudgetFloorTest {
     public void lateAnswersCannotPushTheFloorPastTheCeiling() {
         assertEquals(30_000, Tuner.buildBudgetFloorMs(4000, Double.NaN, 90_000, SHARE_JUSTIFIES,
                                                        5000, 30_000));
+    }
+
+    /** <p>The gate covers the floor itself and the one step above it, no further. */
+    @Test
+    public void rampIsGatedWithinOneStepOfTheFloor() {
+        assertTrue(Tuner.rampLeavesMeasuredFloor(FLOOR_LIVE, FLOOR_LIVE, STEP));
+        assertTrue(Tuner.rampLeavesMeasuredFloor(FLOOR_LIVE + STEP, FLOOR_LIVE, STEP));
+        assertFalse(Tuner.rampLeavesMeasuredFloor(FLOOR_LIVE + 2 * STEP, FLOOR_LIVE, STEP));
+    }
+
+    /**
+     * <p>The floor is a bound, not a target, and the rule used to treat it as a
+     * target: its decrease branch floors at the measured floor while its
+     * timeout-rate ramp raises by one step, so a budget that reached the floor was
+     * walked off it and back on again on alternate passes. Measured live over
+     * 2h08m, {@code i2p.tunnel.build.requestTimeout} moved 343 times with 178
+     * reversals - a change every 22 seconds - while the timeout-rate signal that
+     * drives both branches never changed state.
+     * <p>Replaying the two branches with the live measurements: successful builds
+     * averaged 3,198 ms, slow successes 15,987 ms and late answers 22,249 ms at a
+     * 8.9% share, which puts the floor at 7,249 ms. Gated, the budget reaches the
+     * floor and stays there; ungated, it crosses the boundary on every pass.
+     */
+    @Test
+    public void budgetRestsOnTheFloorInsteadOfBouncingOffIt() {
+        int ungated = walkBudget(false);
+        int gated = walkBudget(true);
+        assertTrue("the ungated rule moves the budget on almost every pass", ungated >= 15);
+        assertTrue("the gated rule settles: " + gated + " moves in 20 passes", gated <= 2);
+    }
+
+    /**
+     * <p>Runs the two branches that meet at the floor for twenty passes with the
+     * live measurements, and counts how many of them move the budget.
+     *
+     * @param gated true to consult {@link Tuner#rampLeavesMeasuredFloor(int, int, int)}
+     *              in the ramp branch, as the rule does now
+     * @return the number of passes that changed the value
+     */
+    private static int walkBudget(boolean gated) {
+        // The live window: buildClientSuccess 3198 ms, buildClientLate 22249 ms at
+        // a 8.9% share of expired builds, and the timeout-rate ramp firing.
+        double successMs = 3198;
+        int floor = Tuner.buildBudgetFloorMs(successMs, 15_987, 22_249, 0.089, 5000, 30_000);
+        int current = floor + 2 * STEP;
+        int moves = 0;
+        for (int pass = 0; pass < 20; pass++) {
+            int next;
+            if (current > floor && successMs < current * 0.5 &&
+                Tuner.mayLowerBuildBudget(current, STEP, successMs)) {
+                next = Math.max(floor, current - STEP);
+            } else if (!gated || !Tuner.rampLeavesMeasuredFloor(current, floor, STEP)) {
+                next = current + STEP;
+            } else {
+                next = current;
+            }
+            if (next != current) {moves++;}
+            current = next;
+        }
+        return moves;
     }
 }

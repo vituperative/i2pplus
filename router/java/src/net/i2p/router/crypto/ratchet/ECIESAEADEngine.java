@@ -43,6 +43,7 @@ import net.i2p.router.LeaseSetKeys;
 import net.i2p.router.Router;
 import net.i2p.router.RouterContext;
 import net.i2p.router.message.CloveSet;
+import net.i2p.stat.StatManager;
 import net.i2p.util.Log;
 
 /**
@@ -122,6 +123,30 @@ public final class ECIESAEADEngine {
     /** <p>Rate stat period for the decryption statistics. */
     private static final long[] RATES = new long[] { 60*1000L };
 
+    /**
+     * <p>Frequency stat for a decryption that established a new session.
+     * <p>A constant, like the two below it, so the write sites and the
+     * registrations in this class cannot drift apart. The pair of success counters
+     * was dropped once, leaving only the failure count, which cannot say whether a
+     * flood of failed new sessions is junk on the wire or real session churn -
+     * 242,385 failed PQ new-session decrypts in 6h22m with nothing beside them.
+     *
+     * @since 0.9.72+
+     */
+    private static final String STAT_DECRYPT_NEW_SESSION = "crypto.eciesAEAD.decryptNewSession";
+    /**
+     * <p>Frequency stat for a decryption that matched a tag of an established session.
+     *
+     * @since 0.9.72+
+     */
+    private static final String STAT_DECRYPT_EXISTING = "crypto.eciesAEAD.decryptExistingSession";
+    /**
+     * <p>Frequency stat for a decryption that matched no tag and no new session.
+     *
+     * @since 0.9.72+
+     */
+    private static final String STAT_DECRYPT_FAILED = "crypto.eciesAEAD.decryptFailed";
+
     /** <p>Next session overhead for the ML-KEM types: 112 bytes. */
     private static final int NS_MLKEM_OVERHEAD = NS_OVERHEAD + MACLEN;
     /** <p>Minimum ML-KEM-512 new-session message size, 800 + 112 + 7 = 919 bytes. */
@@ -154,8 +179,29 @@ public final class ECIESAEADEngine {
         _hkdf = new HKDF(ctx);
         _edhThread = new Elg2KeyFactory(ctx);
 
-        _context.statManager().createFrequencyStat("crypto.eciesAEAD.decryptFailed", "How often we fail to decrypt with ECIES/AEAD+SessionTag",
-                                                   "Encryption", RATES);
+        createDecryptStats(_context.statManager());
+    }
+
+    /**
+     * <p>Register the three decrypt counters this engine writes.
+     * <p>Required, not {@code createFrequencyStat()}: that form is a no-op in the
+     * router unless {@code stat.full} is set, and {@code updateFrequency()} drops
+     * the update for a name nobody created. The pair of success counters was
+     * dropped from the constructor once already and nothing failed - only the
+     * failure count survived, and a failure count alone cannot tell junk on the
+     * wire from real session churn. Extracted, with the names as constants, so a
+     * test can pin all three registrations.
+     *
+     * @param stats the context's stat manager, never null
+     * @since 0.9.72+
+     */
+    static void createDecryptStats(StatManager stats) {
+        stats.createRequiredFrequencyStat(STAT_DECRYPT_NEW_SESSION,
+                "How often we decrypt with a new ECIES/AEAD+SessionTag session", "Encryption", RATES);
+        stats.createRequiredFrequencyStat(STAT_DECRYPT_EXISTING,
+                "How often we decrypt with an existing ECIES/AEAD+SessionTag session", "Encryption", RATES);
+        stats.createRequiredFrequencyStat(STAT_DECRYPT_FAILED,
+                "How often we fail to decrypt with ECIES/AEAD+SessionTag", "Encryption", RATES);
     }
 
     /**
@@ -401,7 +447,9 @@ public final class ECIESAEADEngine {
                 }
             }
             if (decrypted == null) {
-                _context.statManager().updateFrequency("crypto.eciesAEAD.decryptFailed");
+                _context.statManager().updateFrequency(STAT_DECRYPT_FAILED);
+            } else {
+                _context.statManager().updateFrequency(STAT_DECRYPT_EXISTING);
             }
         }
         return decrypted;
@@ -610,11 +658,13 @@ public final class ECIESAEADEngine {
             if (isRouter) {decrypted = decryptNewSession_N(data, targetPrivateKey, keyManager);}
             else {decrypted = decryptNewSession(data, targetPrivateKey, keyManager);}
             if (decrypted == null) {
-                _context.statManager().updateFrequency("crypto.eciesAEAD.decryptFailed");
+                _context.statManager().updateFrequency(STAT_DECRYPT_FAILED);
                 // we'll get this a lot on muxed SKM
                 if (_log.shouldDebug()) {
                     _log.debug(decryptFailedLine(isRouter, type, data.length, minns));
                 }
+            } else {
+                _context.statManager().updateFrequency(STAT_DECRYPT_NEW_SESSION);
             }
         } else {
             decrypted = null;

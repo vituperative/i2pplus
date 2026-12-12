@@ -1086,6 +1086,9 @@ html:not(.js) .script {
   background: var(--art-kind, var(--art-class)) no-repeat left center / 16px;
   filter: var(--p-art-hue, none);
 }
+.sumTable .colFirst > a[class*="kind-"]::before {
+  margin: -3px 4px 0 0;
+}
 .sumTable .colFirst > a.kind-enum::before {
   margin-top: -2px;
 }

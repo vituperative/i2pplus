@@ -1337,6 +1337,10 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                        SSU2Util.terminationCodeToString(reason)
                        + "\n* " + this + " * Packets: " + count);
         }
+        // Counted for the transport's one tally row a minute - an established
+        // session ended by the peer is the same event as one ended during the
+        // handshake, and the tally is only the tally if it sees both.
+        _transport.getEstablisher().tallyTermination(reason);
         if (reason == SSU2Util.REASON_TERMINATION) { /* ignored */ } // this should only happen at shutdown, where we don't have a post-termination handler
         else if (!_dead) {
             UDPPacket pkt = null;

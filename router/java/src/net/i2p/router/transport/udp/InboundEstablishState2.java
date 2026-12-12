@@ -931,11 +931,14 @@ class InboundEstablishState2 extends InboundEstablishState implements SSU2Payloa
      * <p>Got a Termination block.
      */
     public void gotTermination(int reason, long count) {
-        if (_log.shouldInfo()) {
-            _log.info("[SSU] Received TERMINATION block -> " + SSU2Util.terminationCodeToString(reason)
-                      + (count > 0 ? " * Destroyed sessions: " + count : "")
-                      + "\n* " + toShortString());
+        // The count goes to the transport's one tally row a minute; the peer is
+        // named here, at DEBUG, for whoever has the class turned up.
+        if (_log.shouldDebug()) {
+            _log.debug("[SSU] Received TERMINATION block -> " + SSU2Util.terminationCodeToString(reason)
+                       + (count > 0 ? " * Destroyed sessions: " + count : "")
+                       + "\n* " + toShortString());
         }
+        _transport.getEstablisher().tallyTermination(reason);
         // this sets the state to FAILED
         fail();
         _transport.getEstablisher().receiveSessionDestroy(_remoteHostId);

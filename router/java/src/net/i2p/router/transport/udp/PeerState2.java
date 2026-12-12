@@ -131,6 +131,14 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
     private long _migrationNextSendTime;
     /** <p>Data of the path challenge we sent. */
     private byte[] _pathChallengeData;
+    /**
+     * <p>Data of the path challenge the attempt before this one sent, kept only
+     * while the migration is still aimed at the same host id. A peer with two
+     * sockets answers the challenge we replaced on the way to its reply arriving,
+     * and that reply is the path proof we asked for - dropping it re-armed a
+     * migration that could never complete.
+     */
+    private byte[] _prevPathChallengeData;
     /** <p>Path challenges sent for the current migration. */
     private long _pathChallengeSendCount;
     /** <p>New host id pending confirmation during migration. */
@@ -855,6 +863,17 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                 _migrationState = MigrationState.MIGRATION_STATE_PENDING;
                 _migrationStarted = _context.clock().now();
                 _migrationNextSendTime = _migrationStarted + PATH_CHALLENGE_DELAY;
+                // Aimed at the same host id as the attempt it replaces, so the
+                // challenge that attempt sent went to the address being verified
+                // here, and a late reply to it still proves that path. A different
+                // host id makes the old challenge proof of nothing.
+                if (from.equals(_pendingRemoteHostId)) {
+                    if (_pathChallengeData != null) {
+                        _prevPathChallengeData = _pathChallengeData;
+                    }
+                } else {
+                    _prevPathChallengeData = null;
+                }
                 _pathChallengeData = new byte[8];
                 _context.random().nextBytes(_pathChallengeData);
                 _pathChallengeSendCount = 1;
@@ -897,12 +916,18 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
             case CANCEL:
                 // packet from the current remote host, abort the migration
                 _migrationState = MigrationState.MIGRATION_STATE_NONE;
+                _pathChallengeData = null;
+                _prevPathChallengeData = null;
                 pathVerified();
                 if (shouldLogDebug()) {_log.debug("[SSU] Cancelling connection migration" + this);}
                 break;
             case EXPIRED:
-                // time or retransmission budget exceeded
+                // time or retransmission budget exceeded. The challenge is kept as
+                // the superseded one: its reply may still be on its way, and the
+                // next attempt normally aims at the same host id.
                 _migrationState = MigrationState.MIGRATION_STATE_NONE;
+                _prevPathChallengeData = _pathChallengeData;
+                _pathChallengeData = null;
                 pathVerified();
                 if (shouldLog) {
                     _log.debug("[SSU] Connection migration expired -> Keeping the current address"
@@ -982,6 +1007,27 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
         if (fromIsPending)
             return now > nextSendTime ? MigrationPendingDecision.RETRANSMIT : MigrationPendingDecision.STILL_WAITING;
         return MigrationPendingDecision.THIRD_ADDRESS;
+    }
+
+    /**
+     * <p>Does this path response answer a challenge we sent to the pending host?
+     * <p>Two challenges count, not one. A peer with two sockets answers the
+     * challenge we replaced while its reply was in flight, and that reply is the
+     * same proof of the path - the superseded value was sent to the address this
+     * migration is verifying, which is why it is only kept while the target has
+     * not changed. Dropping the late reply is what let one peer re-arm the same
+     * losing migration 4,954 times in 12.5 minutes without ever adopting its port.
+     * <p>Pure, so the two-challenge window can be pinned without a session.
+     *
+     * @param data the challenge echoed by the response, any length
+     * @param current challenge of the current attempt, null when none is outstanding
+     * @param previous challenge of the attempt this one replaced, null when not kept
+     * @return true if the response echoes either challenge
+     * @since 0.9.72+
+     */
+    static boolean answersPendingChallenge(byte[] data, byte[] current, byte[] previous) {
+        return (current != null && DataHelper.eq(data, current)) ||
+               (previous != null && DataHelper.eq(data, previous));
     }
 
     /**
@@ -1392,11 +1438,12 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
             switch (_migrationState) {
                 case MIGRATION_STATE_PENDING:
                     if (from.equals(_pendingRemoteHostId)) {
-                        if (DataHelper.eq(data, _pathChallengeData)) {
+                        if (answersPendingChallenge(data, _pathChallengeData, _prevPathChallengeData)) {
                             // Success: update peer address
                             _migrationState = MigrationState.MIGRATION_STATE_NONE;
                             pathVerified();
                             _pathChallengeData = null;
+                            _prevPathChallengeData = null;
 
                             if (shouldLogDebug()) {
                                 _log.debug("Connection migration successful, changed address from " + _remoteHostId + " to " + from + ' ' + this);
@@ -1444,6 +1491,11 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                                                    "\n* " + toShortString());
                             }
                             _context.statManager().addRateData("udp.pathResponseMismatch", 1);
+                            // Keep the challenge we sent: the reply to it may still be
+                            // on its way, and the next attempt usually aims at the
+                            // same host id.
+                            _prevPathChallengeData = _pathChallengeData;
+                            _pathChallengeData = null;
                             _migrationState = MigrationState.MIGRATION_STATE_NONE; // Reset on failure
                             pathVerified();
                             messagePartiallyReceived(); // ACK-eliciting
@@ -1452,14 +1504,17 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                                 banned = _context.banlist().pathFailure(_remotePeer, Addresses.toString(failIP));
                             }
                         }
-                    } else if (_pathChallengeData != null && DataHelper.eq(data, _pathChallengeData)) {
-                        // Challenge verified but address changed - same peer with new port (NAT remap)
+                    } else if (answersPendingChallenge(data, _pathChallengeData, _prevPathChallengeData)) {
+                        // Challenge verified but the source is not the host we
+                        // challenged - the same peer answering from a new port (NAT remap)
+                        boolean superseded = !DataHelper.eq(data, _pathChallengeData);
                         byte[] newIP = from.getIP();
                         byte[] expectedIP = _pendingRemoteHostId.getIP();
                         if (Arrays.equals(newIP, expectedIP)) {
                             // Same IP, different port - update address
                             if (_log.shouldInfo()) {
                                 _log.info("[SSU] Path response verified -> Updating the peer port"
+                                          + (superseded ? " (answers the challenge we replaced)" : "")
                                           + "\n* Peer: " + toShortString()
                                           + " * From: " + _pendingRemoteHostId.getPort()
                                           + " * To: " + from.getPort());
@@ -1470,12 +1525,13 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                             if (_log.shouldWarn()) {
                                 _log.warn("[SSU] Path response from a changed IP -> Updating the peer address"
                                           + "\n* Peer: " + toShortString()
-                                          + " * Expected: [" + _pendingRemoteHostId + "]"
-                                          + " * Received from: [" + from + "]");
+                                          + " * Expected: " + _pendingRemoteHostId
+                                          + " * Received from: " + from);
                             }
                             _transport.changePeerAddress(this, from);
                         }
                         _pathChallengeData = null;
+                        _prevPathChallengeData = null;
                         _migrationState = MigrationState.MIGRATION_STATE_NONE;
                         pathVerified();
                         messagePartiallyReceived();
@@ -1496,6 +1552,10 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                                 _context.banlist().portHopping(_remotePeer, hopStr);
                             }
                         }
+                        // The reply answered neither challenge, so keep ours as the
+                        // superseded one - the answer to it may arrive next.
+                        _prevPathChallengeData = _pathChallengeData;
+                        _pathChallengeData = null;
                         _migrationState = MigrationState.MIGRATION_STATE_NONE; // Reset on failure
                         pathVerified();
                         messagePartiallyReceived(); // ACK-eliciting

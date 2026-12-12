@@ -91,4 +91,43 @@ public class PeerState2DecisionTest {
         assertSame(PeerState2.MigrationPendingDecision.THIRD_ADDRESS,
                    PeerState2.decidePendingMigration(0L, false, false, 0L, 0L, 0L));
     }
+
+    /** <p>An 8-byte path challenge, the size the wire format carries. */
+    private static final byte[] CHALLENGE = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+    /** <p>The challenge the attempt before this one sent. */
+    private static final byte[] SUPERSEDED = new byte[] { 8, 7, 6, 5, 4, 3, 2, 1 };
+
+    @Test
+    public void testCurrentChallengeAnswers() {
+        assertTrue(PeerState2.answersPendingChallenge(CHALLENGE, CHALLENGE, SUPERSEDED));
+    }
+
+    @Test
+    public void testSupersededChallengeAnswers() {
+        // the live loop: the reply to the challenge we replaced arrives after we
+        // re-armed, and it proves the path to the same host id
+        assertTrue(PeerState2.answersPendingChallenge(SUPERSEDED, CHALLENGE, SUPERSEDED));
+    }
+
+    @Test
+    public void testSupersededNotKeptDoesNotAnswer() {
+        assertFalse(PeerState2.answersPendingChallenge(SUPERSEDED, CHALLENGE, null));
+    }
+
+    @Test
+    public void testUnrelatedDataDoesNotAnswer() {
+        byte[] junk = new byte[] { 9, 9, 9, 9, 9, 9, 9, 9 };
+        assertFalse(PeerState2.answersPendingChallenge(junk, CHALLENGE, SUPERSEDED));
+        // same bytes, wrong length
+        assertFalse(PeerState2.answersPendingChallenge(new byte[] { 1, 2, 3 }, CHALLENGE, SUPERSEDED));
+    }
+
+    @Test
+    public void testNoChallengeOutstandingAnswersNothing() {
+        // DataHelper.eq treats two nulls as equal, so a response with no data and
+        // no outstanding challenge must not read as a verified path
+        assertFalse(PeerState2.answersPendingChallenge(null, null, null));
+        assertFalse(PeerState2.answersPendingChallenge(CHALLENGE, null, null));
+        assertTrue(PeerState2.answersPendingChallenge(CHALLENGE, null, CHALLENGE));
+    }
 }

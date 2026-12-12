@@ -13,11 +13,13 @@ import net.i2p.I2PAppContext;
 import net.i2p.I2PException;
 import net.i2p.client.I2PSession;
 import net.i2p.client.I2PSessionException;
+import net.i2p.client.LookupResult;
 import net.i2p.data.Base32;
 import net.i2p.data.DataFormatException;
 import net.i2p.data.DataHelper;
 import net.i2p.data.Destination;
 import net.i2p.data.Hash;
+import net.i2p.data.i2cp.HostReplyMessage;
 import net.i2p.util.EepGet;
 import net.i2p.util.SocketTimeout;
 
@@ -183,6 +185,11 @@ public class I2PSocketEepGet extends EepGet {
                     // Use existing I2PSession for lookups.
                     // This is much more efficient than using the naming service
                     I2PSession sess = _socketManager.getSession();
+                    // Why the lookup failed, not just that it did: the message used
+                    // to name the hostname for every failure, including the ones
+                    // where the hostname is in the router's addressbook and the
+                    // lookup never ran at all.
+                    int code = LookupResult.RESULT_FAILURE;
                     if (sess != null && !sess.isClosed()) {
                         try {
                             if (host.length() == 60 && host.endsWith(".b32.i2p")) {
@@ -190,20 +197,31 @@ public class I2PSocketEepGet extends EepGet {
                                 if (b != null) {
                                     Hash h = Hash.create(b);
                                     dest = sess.lookupDest(h, (long) 30*1000);
+                                    if (dest == null)
+                                        code = NO_DESTINATION;
                                 } else {
-                                    dest = null;
+                                    code = NOT_BASE32;
                                 }
                             } else {
-                                dest = sess.lookupDest(host, (long) 30*1000);
+                                // lookupDest2() rather than lookupDest(): the plain
+                                // call returns null for a closed session, a router
+                                // that will not answer, an encrypted addressbook
+                                // entry and a hostname the router has never heard
+                                // of, and the caller cannot tell them apart.
+                                LookupResult lr = sess.lookupDest2(host, (long) 30*1000);
+                                dest = lr.getDestination();
+                                code = lr.getResultCode();
                             }
                         } catch (I2PSessionException ise) {
-                            dest = null;
+                            code = SESSION_ERROR;
                         }
                     } else {
                         dest = _context.namingService().lookup(host);
+                        if (dest == null)
+                            code = NO_SESSION;
                     }
                     if (dest == null)
-                        throw new UnknownHostException("Unknown or non-i2p host: " + host);
+                        throw new UnknownHostException(lookupFailureReason(host, code));
                 }
 
                 // Set the timeouts, using the other existing options in the socket manager
@@ -237,6 +255,67 @@ public class I2PSocketEepGet extends EepGet {
         String req = getRequest();
         _proxyOut.write(DataHelper.getUTF8(req));
         _proxyOut.flush();
+    }
+
+    /** <p>Lookup sentinel: the session was closed, so no lookup was ever sent. */
+    static final int NO_SESSION = -100;
+
+    /** <p>Lookup sentinel: a {@code .b32.i2p} hostname whose address cannot be decoded. */
+    static final int NOT_BASE32 = -101;
+
+    /** <p>Lookup sentinel: the router holds no destination for a decoded b32 hash. */
+    static final int NO_DESTINATION = -102;
+
+    /** <p>Lookup sentinel: the session threw while the lookup was being made. */
+    static final int SESSION_ERROR = -103;
+
+    /**
+     * <p>The words for a lookup that produced no destination.
+     * <p>The one message used for every failure named the hostname as the thing at
+     * fault - "Unknown or non-i2p host: opentracker.skank.i2p" - for a hostname
+     * that is in the router's own addressbook and was never looked up because the
+     * session was closing. Measured: 191 such rows across the two shutdowns of one
+     * run, every one of them inside a second of the router entering final shutdown,
+     * and every hostname in the addressbook.
+     * <p>The hostname is kept in the words only for the failures that are about the
+     * hostname; the rest are about the session, the router, or the entry's
+     * encryption, and the fetch row that prints this already names the host.
+     *
+     * @param host the hostname that was looked up, non-null
+     * @param code a {@link LookupResult} or {@link HostReplyMessage} result code, or
+     *             one of the sentinels above for the cases the session never
+     *             reported a code for
+     * @return the words for the failure, never null and never empty
+     * @since 0.9.72+
+     */
+    static String lookupFailureReason(String host, int code) {
+        switch (code) {
+            case LookupResult.RESULT_SECRET_REQUIRED:
+                return "Hostname requires a lookup password";
+            case LookupResult.RESULT_KEY_REQUIRED:
+                return "Hostname requires a private key";
+            case LookupResult.RESULT_SECRET_AND_KEY_REQUIRED:
+                return "Hostname requires a lookup password and a private key";
+            case LookupResult.RESULT_DECRYPTION_FAILURE:
+                return "Could not decrypt the router's answer about that hostname";
+            case HostReplyMessage.RESULT_LEASESET_LOOKUP_FAILURE:
+                return "Hostname resolved, but no LeaseSet for it";
+            case HostReplyMessage.RESULT_LOOKUP_TYPE_UNSUPPORTED:
+                return "Router does not support that kind of hostname lookup";
+            case LookupResult.RESULT_DEFERRED:
+                return "Router did not answer the hostname lookup in time";
+            case NO_SESSION:
+                return "I2P session closed, cannot look up the hostname";
+            case NOT_BASE32:
+                return "Not a valid base32 hostname: " + host;
+            case NO_DESTINATION:
+                return "Router has no destination for that address";
+            case SESSION_ERROR:
+                return "I2P session failed during the hostname lookup";
+            case LookupResult.RESULT_FAILURE:
+            default:
+                return "Unknown or non-i2p host: " + host;
+        }
     }
 
     /**

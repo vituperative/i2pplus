@@ -3,6 +3,7 @@ package net.i2p.client.streaming.impl;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import net.i2p.I2PAppContext;
 import net.i2p.stat.Rate;
@@ -12,7 +13,7 @@ import net.i2p.stat.StatManager;
 import org.junit.Test;
 
 /**
- * <p>The two stats that report a connect the router could not route for want of a
+ * <p>The three stats that report a connect the router could not route for want of a
  * LeaseSet must be registered, not just written.
  *
  * <p>{@link StatManager#addRateData(String, long)} looks the name up in the stat
@@ -25,6 +26,8 @@ import org.junit.Test;
  * <p>The live case: 154 of 267 failed connects in one 62-minute window were
  * status 21 repeating, and the counters meant to show that after the fix are
  * {@code stream.con.noLeaseSetStatus} and {@code stream.con.noLeaseSetAbandoned}.
+ * A later window, 2026-12-12, counted 12 of those connects a minute across 17
+ * destinations and could not say what one cost - the third stat carries that.
  *
  * @since 0.9.72+
  */
@@ -33,8 +36,11 @@ public class NoLeaseSetStatRegistrationTest {
     /** <p>Refused sends. */
     private static final String STATUS = "stream.con.noLeaseSetStatus";
 
-    /** <p>Connects ended after the router said so twice. */
+    /** <p>Connects ended by the router's report. */
     private static final String ABANDONED = "stream.con.noLeaseSetAbandoned";
+
+    /** <p>How long one of those connects ran. */
+    private static final String CONNECT_MS = "stream.con.noLeaseSetConnectMs";
 
     /**
      * <p>One instance per test method, as JUnit builds a fresh test object for each
@@ -45,16 +51,16 @@ public class NoLeaseSetStatRegistrationTest {
     public NoLeaseSetStatRegistrationTest() {}
 
     /**
-     * <p>Both names are registered, with a rate at each period the stats page and
+     * <p>All three names are registered, with a rate at each period the stats page and
      * the Tuner sample. A stat registered without a period reads null at that
      * period, which looks the same as never having been written.
      */
     @Test
-    public void bothNamesAreRegisteredAtEveryPeriod() {
+    public void everyNameIsRegisteredAtEveryPeriod() {
         StatManager sm = new StatManager(I2PAppContext.getGlobalContext());
         ConnectionManager.registerNoLeaseSetStats(sm);
         long[] periods = {60 * 1000L, 10 * 60 * 1000L, 60 * 60 * 1000L};
-        for (String name : new String[] {STATUS, ABANDONED}) {
+        for (String name : new String[] {STATUS, ABANDONED, CONNECT_MS}) {
             RateStat rs = sm.getRate(name);
             assertNotNull("stat must be registered: " + name, rs);
             for (long period : periods) {
@@ -64,6 +70,23 @@ public class NoLeaseSetStatRegistrationTest {
         }
         assertNull("an unrelated name must not be registered by this call",
                    sm.getRate("stream.con.notAStat"));
+    }
+
+    /**
+     * <p>The abandoned-connect stat describes itself by what ends the connect, not by
+     * how many reports it took: the report limit is a constant in {@link Connection}
+     * and a description that repeats it goes stale the day the constant moves, which
+     * is exactly how this one read "twice" while the code waited for three.
+     */
+    @Test
+    public void abandonedStatDoesNotStateTheReportLimit() {
+        StatManager sm = new StatManager(I2PAppContext.getGlobalContext());
+        ConnectionManager.registerNoLeaseSetStats(sm);
+        String description = sm.getRate(ABANDONED).getDescription().toLowerCase();
+        for (String word : new String[] {"once", "twice", "thrice"}) {
+            String why = "the description must not claim a report count (" + word + ")";
+            assertTrue(why, !description.contains(word));
+        }
     }
 
     /**

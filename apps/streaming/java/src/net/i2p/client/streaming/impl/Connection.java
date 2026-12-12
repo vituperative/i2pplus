@@ -4823,10 +4823,16 @@ class Connection {
             return false;
         }
         _context.statManager().addRateData("stream.con.noLeaseSetAbandoned", 1);
+        // What being sent away costs, not only how often it happens: the connect had
+        // already spent part of its window waiting on a LeaseSet search before the
+        // router's answer landed, and the count alone cannot show that.
+        long elapsed = _context.clock().now() - _createdOn;
+        _context.statManager().addRateData("stream.con.noLeaseSetConnectMs", elapsed);
         if (_connectionError == null) {setConnectionError(ERR_NO_LEASESET);}
         _log.warnThrottled("noLeaseSet-" + remoteTag(),
                            "Connect abandoned to " + getRemotePeerString() +
-                           " -> No LeaseSet for the destination * Reports: " + reports);
+                           " -> No LeaseSet for the destination * Reports: " + reports +
+                           " * Took: " + DataHelper.formatDuration(elapsed));
         recordPathFailure();
         disconnect(false);
         return true;

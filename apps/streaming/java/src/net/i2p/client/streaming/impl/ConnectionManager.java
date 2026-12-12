@@ -808,9 +808,9 @@ class ConnectionManager {
     }
 
     /**
-     * <p>Register the two stats that count a connect the router could not route
-     * because it has no LeaseSet for the destination: how many sends it refused,
-     * and how many connects it ended for that reason.
+     * <p>Register the three stats that report a connect the router could not route
+     * because it has no LeaseSet for the destination: how many sends it refused, how
+     * many connects it ended for that reason, and how long one of those ran.
      * <p>Registration is not decoration — {@link StatManager#addRateData(String, long)}
      * looks the name up and drops the sample when the name was never created, so
      * an undeclared stat records nothing and reads as absent rather than wrong.
@@ -825,7 +825,16 @@ class ConnectionManager {
         sm.createRequiredRateStat("stream.con.noLeaseSetStatus",
                 "Sends refused by the router for want of a LeaseSet (count)", "Stream", RATES);
         sm.createRequiredRateStat("stream.con.noLeaseSetAbandoned",
-                "Connects ended because the router said so twice (count)", "Stream", RATES);
+                "Connects ended by the router's No LeaseSet report (count)", "Stream", RATES);
+        // The count says how often the router sends us away; this says what being
+        // sent away costs. Measured live on 2026-12-12, 12 connects a minute ended
+        // this way across 17 destinations, while the per-destination cooldown parked
+        // callers for up to 45s and never refused one, so nothing separated the wait
+        // from the handshake. Whether that churn deserves a harder penalty is a
+        // decision this number, not the count, settles.
+        sm.createRequiredRateStat("stream.con.noLeaseSetConnectMs",
+                "How long a connect ran before the router's No LeaseSet report ended it (ms)",
+                "Stream", RATES);
     }
 
     /**

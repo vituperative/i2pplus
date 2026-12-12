@@ -137,23 +137,30 @@ final class MuxedPQEngine {
                 _log.debug("PQ new session decryption successful!");
             return rv;
         }
+        // Counted whether or not the log level shows anything: this is the only
+        // place the post-quantum half of the decrypt failures can be separated
+        // from the total.
+        _context.statManager().updateFrequency(ECIESAEADEngine.STAT_PQ_DECRYPT_FAILED);
         if (debug || warn) {
             String head = "PQ new session decryption failed";
             String detail;
             int minSize = getMinNSSize(pqKey.getType());
-            if (data.length < minSize) {
-                // The size check runs before any tag is tried, so this branch did
-                // not fail "after all tag attempts" - it never reached one.
+            // The size check runs before any tag is tried, so this branch did
+            // not fail "after all tag attempts" - it never reached one.
+            boolean tooSmall = data.length < minSize;
+            if (tooSmall) {
                 detail = " -> Data too small, before any tag attempt"
                          + "\n* Received: " + data.length + " bytes * Minimum: " + minSize + " bytes";
             } else {
                 detail = " -> No tag matched, after every attempt";
             }
             if (warn) {
-                // Throttled - this fires on every junk NewSession message.
-                // The key must not vary per occurrence (no data.length in it)
-                // or the suppressor cannot collapse it.
-                _log.warnThrottled("pq-ns-fail", head + detail);
+                // Throttled, and keyed by the condition rather than the engine: the
+                // two failures have different causes, and one key collapsed both -
+                // 242,385 rows with no tag matched and 9,212 too-small rows shared a
+                // single row a minute. The key must not vary per occurrence (no
+                // data.length in it) or the suppressor cannot collapse it.
+                _log.warnThrottled(tooSmall ? "pq-ns-too-small" : "pq-ns-no-tag", head + detail);
             } else {
                 _log.debug(head + detail);
             }

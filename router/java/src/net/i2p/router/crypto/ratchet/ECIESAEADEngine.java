@@ -141,6 +141,18 @@ public final class ECIESAEADEngine {
      */
     private static final String STAT_DECRYPT_EXISTING = "crypto.eciesAEAD.decryptExistingSession";
     /**
+     * <p>Frequency stat for a failure to decrypt a new-session message with a
+     * post-quantum key.
+     * <p>Package-visible, like the size constants below it, because
+     * {@link MuxedPQEngine} writes it. The hybrid engine's PQ attempt is the one a
+     * peer that has not adopted the PQ key types still drives, and the count is
+     * what says so - 242,385 of them in 6h22m on one router, against a total
+     * decrypt-failure count that cannot be split.
+     *
+     * @since 0.9.72+
+     */
+    static final String STAT_PQ_DECRYPT_FAILED = "crypto.eciesAEAD.pqDecryptFailed";
+    /**
      * <p>Frequency stat for a decryption that matched no tag and no new session.
      *
      * @since 0.9.72+
@@ -183,7 +195,7 @@ public final class ECIESAEADEngine {
     }
 
     /**
-     * <p>Register the three decrypt counters this engine writes.
+     * <p>Register the four decrypt counters this engine family writes.
      * <p>Required, not {@code createFrequencyStat()}: that form is a no-op in the
      * router unless {@code stat.full} is set, and {@code updateFrequency()} drops
      * the update for a name nobody created. The pair of success counters was
@@ -197,11 +209,13 @@ public final class ECIESAEADEngine {
      */
     static void createDecryptStats(StatManager stats) {
         stats.createRequiredFrequencyStat(STAT_DECRYPT_NEW_SESSION,
-                "How often we decrypt with a new ECIES/AEAD+SessionTag session", "Encryption", RATES);
+                "ECIES/AEAD new-session decrypts", "Encryption", RATES);
         stats.createRequiredFrequencyStat(STAT_DECRYPT_EXISTING,
-                "How often we decrypt with an existing ECIES/AEAD+SessionTag session", "Encryption", RATES);
+                "ECIES/AEAD existing-session decrypts", "Encryption", RATES);
         stats.createRequiredFrequencyStat(STAT_DECRYPT_FAILED,
-                "How often we fail to decrypt with ECIES/AEAD+SessionTag", "Encryption", RATES);
+                "ECIES/AEAD decrypt failures", "Encryption", RATES);
+        stats.createRequiredFrequencyStat(STAT_PQ_DECRYPT_FAILED,
+                "PQ new-session decrypt failures", "Encryption", RATES);
     }
 
     /**

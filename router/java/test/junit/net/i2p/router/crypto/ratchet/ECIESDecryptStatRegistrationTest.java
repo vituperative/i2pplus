@@ -14,7 +14,7 @@ import org.mockito.ArgumentCaptor;
 import net.i2p.stat.StatManager;
 
 /**
- * <p>Pins the three ECIES/AEAD decrypt counters on the stats page. The pair of
+ * <p>Pins the ECIES/AEAD decrypt counters on the stats page. The pair of
  * success counters was dropped from the engine's constructor once and nothing
  * failed: {@code updateFrequency()} drops the update for a name nobody created,
  * so the failure count went on reporting while the two counters that give it
@@ -69,20 +69,37 @@ public class ECIESDecryptStatRegistrationTest {
     }
 
     /**
-     * <p>All three counters carry a description an operator can read, not an empty
-     * string: a stat registered with no text is a row that answers nothing.
+     * <p>The post-quantum half of the decrypt failures is counted on its own, so a
+     * peer that has not adopted the PQ key types shows up as its own row instead of
+     * as unexplained load on the total - 242,385 of them in 6h22m on one router.
      */
     @Test
-    public void everyCounterCarriesADescription() {
+    public void thePQFailureCounterIsRegistered() {
+        StatManager sm = mock(StatManager.class);
+        ECIESAEADEngine.createDecryptStats(sm);
+        verify(sm).createRequiredFrequencyStat(eq("crypto.eciesAEAD.pqDecryptFailed"), anyString(),
+                                               eq("Encryption"), any(long[].class));
+    }
+
+    /**
+     * <p>Every counter carries a description an operator can read, and short enough
+     * to survive a graph label: the stats page and the graph images both render it,
+     * and a long one comes back truncated to an unreadable prefix.
+     */
+    @Test
+    public void everyCounterCarriesAShortDescription() {
         StatManager sm = mock(StatManager.class);
         ECIESAEADEngine.createDecryptStats(sm);
         ArgumentCaptor<String> names = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> descriptions = ArgumentCaptor.forClass(String.class);
-        verify(sm, times(3)).createRequiredFrequencyStat(names.capture(),
+        verify(sm, times(4)).createRequiredFrequencyStat(names.capture(),
                                                          descriptions.capture(),
                                                          eq("Encryption"), any(long[].class));
-        for (int i = 0; i < 3; i++) {
-            assertTrue(names.getAllValues().get(i), descriptions.getAllValues().get(i).length() > 20);
+        for (int i = 0; i < 4; i++) {
+            String name = names.getAllValues().get(i);
+            String desc = descriptions.getAllValues().get(i);
+            assertTrue(name + " has no description", desc.length() > 10);
+            assertTrue(name + " description is " + desc.length() + " chars", desc.length() <= 45);
         }
     }
 }

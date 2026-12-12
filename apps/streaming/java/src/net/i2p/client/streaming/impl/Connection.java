@@ -5722,13 +5722,15 @@ class Connection {
 
     /**
      * <p>The remote peer's truncated hash on its own, for the log-throttle keys
-     * that must not carry the brackets a log line needs.
+     * that must not carry the brackets a log line needs, and for the tallies that
+     * group by destination rather than by connection and add the brackets when
+     * they render.
      *
      * @return the first 8 base32 chars of the peer hash, or {@code Unknown}
      *         while the peer is still unset
      * @since 0.9.72+
      */
-    private synchronized String remoteTag() {
+    synchronized String remoteTag() {
         Destination peer = _remotePeer;
         return peer != null ? peer.calculateHash().toShortBase32() : "Unknown";
     }

@@ -1,6 +1,13 @@
 package net.i2p.client.streaming.impl;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import net.i2p.I2PAppContext;
 import net.i2p.I2PException;
 import net.i2p.stat.RateConstants;
@@ -37,6 +44,185 @@ class ConnectionPacketHandler {
      * preserves the graph with a fraction of the monitor traffic.
      */
     private static final int TELEMETRY_SAMPLE_PERIOD = 16;
+
+    /**
+     * <p>Packets dropped because they arrived after we closed the connection,
+     * counted per remote destination since the last tally row. Keyed by the peer's
+     * truncated hash so the row can name the destinations that do this, which a
+     * per-packet line throttled to one a minute cannot: 513,062 of them in 6h22m
+     * came out as 528 rows naming one destination each, out of 94 seen.
+     */
+    private final ConcurrentHashMap<String, AtomicLong> _afterCloseDrops =
+        new ConcurrentHashMap<String, AtomicLong>(16);
+
+    /** <p>Connections this branch ended with a RESET since the last tally row. */
+    private final AtomicLong _afterCloseResets = new AtomicLong();
+
+    /** <p>Wall clock of the last data-after-close tally row, 0 before the first one. */
+    private final AtomicLong _lastAfterCloseTally = new AtomicLong();
+
+    /** <p>At most one data-after-close tally row a minute, whatever the rate. */
+    static final long AFTER_CLOSE_TALLY_INTERVAL_MS = 60 * 1000L;
+
+    /**
+     * <p>Destinations named on a tally row before the rest are collapsed into one.
+     * Three is what fits on the one line the breakdown gets, alongside the
+     * collapsed remainder and the reset count.
+     */
+    private static final int AFTER_CLOSE_TALLY_TOP_N = 3;
+
+    /**
+     * <p>How long the destination line may run before the remaining destinations
+     * are collapsed into it — the house limit for an emitted line.
+     */
+    private static final int AFTER_CLOSE_TALLY_LINE_MAX = 90;
+
+    /** <p>The segment that carries the destinations too many or too small to name. */
+    private static final String AFTER_CLOSE_TALLY_REMAINDER = "Others: ";
+
+    /**
+     * <p>Register the counter behind the data-after-close tally.
+     * <p>Required, not {@code createRateStat()}: that form is a no-op in the router
+     * unless {@code stat.full} is set, and {@code addRateData()} drops the sample
+     * for a name nobody created. One sample per tally window, not per packet — at
+     * the measured rate of 1,350 packets a second, a per-packet {@code Rate} update
+     * is contention on the receive path for a number the window already has.
+     *
+     * @param sm stat manager to register with, non-null
+     * @since 0.9.72+
+     */
+    static void registerAfterCloseStats(StatManager sm) {
+        sm.createRequiredRateStat(STAT_AFTER_CLOSE_PACKETS,
+                "Packets after we closed (count)", "Stream", RATES);
+    }
+
+    /**
+     * <p>Name of the data-after-close packet counter, a constant so the write site
+     * and the registration above cannot drift apart.
+     *
+     * @since 0.9.72+
+     */
+    static final String STAT_AFTER_CLOSE_PACKETS = "stream.con.dataAfterClose";
+
+    /**
+     * <p>Is the data-after-close tally row due?
+     * <p>Pure, so the cadence can be pinned without a clock or a logger. The first
+     * drop after startup is always reported; after that, one a minute.
+     *
+     * @param lastTallyMs wall clock of the previous row, 0 when none has been written
+     * @param nowMs current wall clock in ms
+     * @return true if a row should be written now
+     * @since 0.9.72+
+     */
+    static boolean afterCloseTallyDue(long lastTallyMs, long nowMs) {
+        return lastTallyMs == 0 || nowMs - lastTallyMs >= AFTER_CLOSE_TALLY_INTERVAL_MS;
+    }
+
+    /**
+     * <p>A packet count with its unit, singular or plural, so a tally line does not
+     * read "1 packets" at a glance.
+     *
+     * @param n the count, non-negative
+     * @return the count and its unit, e.g. {@code 1 packet} or {@code 1200 packets}
+     * @since 0.9.72+
+     */
+    private static String packets(long n) {
+        return n + (n == 1 ? " packet" : " packets");
+    }
+
+    /**
+     * <p>Build the one row that reports a window's data-after-close drops.
+     * <p>The peer keeps sending at a connection we have already closed, and the
+     * branch used to log every packet that did it, throttled to one a minute. The
+     * throttle kept the volume out of the log and threw the rest of the finding
+     * away with it: the row named one destination out of the 94 that did this in
+     * 6h22m, and it claimed a RESET on every one of the 513,062 packets, when
+     * {@link Connection#disconnect(boolean)} is a compare-and-set that only sends
+     * one the first time a connection hits it. This names the total, the
+     * destinations behind it, and how many connections were actually ended.
+     * <p>The busiest destination is always named however long its segment is — a
+     * tally that names nothing is not a tally.
+     *
+     * @param drops destination tag to packets dropped, non-empty
+     * @param resets connections ended with a RESET in the same window
+     * @return the row to log, never null
+     * @since 0.9.72+
+     */
+    static String afterCloseTally(Map<String, Long> drops, long resets) {
+        List<Map.Entry<String, Long>> sorted = new ArrayList<Map.Entry<String, Long>>(drops.entrySet());
+        Collections.sort(sorted, new Comparator<Map.Entry<String, Long>>() {
+            @Override
+            public int compare(Map.Entry<String, Long> a, Map.Entry<String, Long> b) {
+                int rv = Long.compare(b.getValue().longValue(), a.getValue().longValue());
+                return rv != 0 ? rv : a.getKey().compareTo(b.getKey());
+            }
+        });
+        long total = 0;
+        for (Map.Entry<String, Long> e : sorted) {total += e.getValue().longValue();}
+        StringBuilder peers = new StringBuilder(128);
+        long unnamed = 0;
+        long namedTotal = 0;
+        int named = 0;
+        for (Map.Entry<String, Long> e : sorted) {
+            long n = e.getValue().longValue();
+            String seg = "From [" + e.getKey() + "]: " + packets(n);
+            // Room for the remainder this destination may end up in, counted before
+            // the destination is named rather than appended after it - the line the
+            // reader gets is the one that has to fit, collapsed segment included.
+            long rest = total - namedTotal - n;
+            int tail = rest > 0 ?
+                       AFTER_CLOSE_TALLY_REMAINDER.length() + packets(rest).length() + 3 : 0;
+            if (named < AFTER_CLOSE_TALLY_TOP_N &&
+                (named == 0 || peers.length() + seg.length() + 3 + tail <= AFTER_CLOSE_TALLY_LINE_MAX)) {
+                if (named++ > 0) {peers.append(" * ");}
+                peers.append(seg);
+                namedTotal += n;
+            } else {
+                unnamed += n;
+            }
+        }
+        if (unnamed > 0) {
+            if (named > 0) {peers.append(" * ");}
+            peers.append(AFTER_CLOSE_TALLY_REMAINDER).append(packets(unnamed));
+        }
+        // The connections ended go on the head, beside the packets dropped: they are
+        // the two totals of the window, and putting them on the breakdown line is how
+        // that line came back at 109 characters for a house limit of 90.
+        return "Data received after we closed the connection -> Dropping " + packets(total) +
+               " * Connections reset: " + resets + "\n* " + peers;
+    }
+
+    /**
+     * <p>Count one packet dropped after a local close, and write the tally row if
+     * the window is over.
+     * <p>The packet being counted belongs to the window being reported, so the
+     * count happens before the drain. A drop that lands during the drain can be
+     * removed mid-increment and lost — a packet or two a minute out of thousands,
+     * in exchange for not holding a lock across the receive path.
+     *
+     * @param con the connection the packet was for, non-null
+     * @since 0.9.72+
+     */
+    private void recordAfterCloseDrop(Connection con) {
+        String tag = con.remoteTag();
+        _afterCloseDrops.computeIfAbsent(tag, k -> new AtomicLong()).incrementAndGet();
+        long now = _context.clock().now();
+        long last = _lastAfterCloseTally.get();
+        if (!afterCloseTallyDue(last, now) || !_lastAfterCloseTally.compareAndSet(last, now)) {
+            return;
+        }
+        Map<String, Long> window = new HashMap<String, Long>(_afterCloseDrops.size());
+        for (String key : new ArrayList<String>(_afterCloseDrops.keySet())) {
+            AtomicLong c = _afterCloseDrops.remove(key);
+            if (c != null) {window.put(key, Long.valueOf(c.get()));}
+        }
+        long resets = _afterCloseResets.getAndSet(0);
+        if (window.isEmpty()) {return;}
+        long total = 0;
+        for (Long n : window.values()) {total += n.longValue();}
+        _context.statManager().addRateData(STAT_AFTER_CLOSE_PACKETS, total);
+        _log.warn(afterCloseTally(window, resets));
+    }
 
     /**
      * <p>Register the live stream RTT and send-window stats.
@@ -144,6 +330,7 @@ class ConnectionPacketHandler {
         // close-time figure, so whether window tuning was working could not be observed
         // while a stream was live.
         registerLiveStreamStats(_context.statManager());
+        registerAfterCloseStats(_context.statManager());
         _context.statManager().createRequiredRateStat("stream.resetReceived", "Number of successful sent messages before receiving a RESET", "Stream", RATES);
         _context.statManager().createRequiredRateStat("stream.sendsBeforeAck", "Number of times a message was sent before it was ACKed", "Stream", RATES);
     }
@@ -280,14 +467,26 @@ class ConnectionPacketHandler {
 
         if (!con.getInputStream().ensureCanAccept(msgNum, packet.getPayloadSize())) {
             if (con.getInputStream().isLocallyClosed()) {
-                _log.warnThrottled("streaming-data-after-local-close",
-                                   con.shortLabel() + " -> Sending reset"
-                                   + " * Reason: data arrived after local close");
+                // Counted and tallied, not logged per packet: the peer keeps
+                // sending at a connection we have already closed, and 513,062 of
+                // them in 6h22m came out of the one-a-minute throttle as 528 rows
+                // naming one destination each, out of the 94 that did it.
+                recordAfterCloseDrop(con);
                 if (_log.shouldDebug())
                     _log.debug("Dropped a packet after local close -> " +
                                packet.streamTag() + packet.formatInline());
                 con.setDisconnectCause("Data received after local close");
+                // The RESET goes out once per connection - disconnect() is a
+                // compare-and-set on the connected flag, so every later packet for
+                // the same connection only drops the packet. The old row claimed
+                // "Sending reset" on all 513,062 of them. Read before the call, so
+                // the tally is an estimate: a connection disconnected
+                // concurrently is counted here even though the CAS lost.
+                boolean reset = con.getIsConnected();
                 con.disconnect(false);
+                if (reset) {
+                    _afterCloseResets.incrementAndGet();
+                }
             } else {
                 _log.warnThrottled("streaming-inbound-buffer-exceeded",
                                    con.shortLabel() + " -> Inbound buffer exceeded"

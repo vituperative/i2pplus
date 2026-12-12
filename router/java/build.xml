@@ -459,13 +459,16 @@
     <property name="junit.test.filter" value="**/*Test.java"/>
     <junit printsummary="withOutAndErr" fork="yes" showoutput="yes" tempdir="${junit.tmp.dir}" timeout="15000">
       <sysproperty key="i2p.build.root" value="${build.root}"/>
+      <!-- Only the base. Every other directory defaults under it, so the runtime
+           state and the extracted native libraries still stay out of the workspace.
+           Pinning the others breaks the tests that assert where those files land:
+           a directory a test leaves out of the properties it hands to
+           new I2PAppContext(props) falls back to the system property, so pinning
+           i2p.dir.log or i2p.dir.router replaces the folder the context would
+           have derived under the test's own fixture, and the test compares
+           against this scratch base instead. As in the core, streaming and
+           i2psnark targets. -->
       <sysproperty key="i2p.dir.base" value="${junit.test.base}"/>
-      <sysproperty key="i2p.dir.config" value="${junit.test.base}"/>
-      <sysproperty key="i2p.dir.router" value="${junit.test.base}"/>
-      <sysproperty key="i2p.dir.log" value="${junit.test.base}"/>
-      <sysproperty key="i2p.dir.temp" value="${junit.test.base}"/>
-      <sysproperty key="i2p.dir.pid" value="${junit.test.base}"/>
-      <sysproperty key="i2p.dir.app" value="${junit.test.base}"/>
       <classpath>
         <pathelement path="${javac.classpath}"/>
         <pathelement location="${hamcrest.home}/hamcrest-core.jar"/>

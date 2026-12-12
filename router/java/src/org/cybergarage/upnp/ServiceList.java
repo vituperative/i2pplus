@@ -31,21 +31,12 @@ import java.util.Vector;
  * @since 1.0
  */
 public class ServiceList extends Vector<Service> {
-    ////////////////////////////////////////////////
-    //	Constants
-    ////////////////////////////////////////////////
 
+    /** <p>XML element name of a service list in a device description. */
     public static final String ELEM_NAME = "serviceList";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty service list. */
     public ServiceList() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Return the service held at the given position in the list.

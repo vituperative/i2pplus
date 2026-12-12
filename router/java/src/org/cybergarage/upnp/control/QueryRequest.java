@@ -15,10 +15,8 @@ import org.cybergarage.xml.*;
  * functionality for querying the value of state variables.
  */
 public class QueryRequest extends ControlRequest {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an empty query request. */
     public QueryRequest() {}
 
     /**
@@ -29,10 +27,6 @@ public class QueryRequest extends ControlRequest {
     public QueryRequest(HTTPRequest httpReq) {
         set(httpReq);
     }
-
-    ////////////////////////////////////////////////
-    //	Query
-    ////////////////////////////////////////////////
 
     /**
      * <p>Gets the variable name node from the query request.
@@ -60,10 +54,6 @@ public class QueryRequest extends ControlRequest {
         return node.getValue();
     }
 
-    ////////////////////////////////////////////////
-    //	setRequest
-    ////////////////////////////////////////////////
-
     /**
      * <p>Sets up the query request for the specified state variable. Configures the host, SOAP
      * envelope, and action for the query.
@@ -87,10 +77,6 @@ public class QueryRequest extends ControlRequest {
         setSOAPAction(Control.QUERY_SOAPACTION);
     }
 
-    ////////////////////////////////////////////////
-    //	Contents
-    ////////////////////////////////////////////////
-
     /**
      * <p>Builds the response content node with the variable's value.
      *
@@ -109,10 +95,6 @@ public class QueryRequest extends ControlRequest {
 
         return queryVarNode;
     }
-
-    ////////////////////////////////////////////////
-    //	post
-    ////////////////////////////////////////////////
 
     /**
      * <p>Posts the query request and returns the response.

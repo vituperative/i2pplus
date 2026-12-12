@@ -22,10 +22,7 @@ public class ControlResponse extends SOAPResponse {
     /** <p>Default fault string for UPnP errors */
     public static final String FAULT_STRING = "UPnPError";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates a control response naming our server. */
     public ControlResponse() {
         setServer(UPnP.getServerName());
     }
@@ -38,10 +35,6 @@ public class ControlResponse extends SOAPResponse {
     public ControlResponse(SOAPResponse soapRes) {
         super(soapRes);
     }
-
-    ////////////////////////////////////////////////
-    //	FaultResponse
-    ////////////////////////////////////////////////
 
     /**
      * <p>Sets a fault response with the specified error code and description.
@@ -70,10 +63,6 @@ public class ControlResponse extends SOAPResponse {
     public void setFaultResponse(int errCode) {
         setFaultResponse(errCode, UPnPStatus.code2String(errCode));
     }
-
-    ////////////////////////////////////////////////
-    //	createFaultResponseNode
-    ////////////////////////////////////////////////
 
     /**
      * <p>Builds the SOAP fault node for an error.
@@ -117,10 +106,6 @@ public class ControlResponse extends SOAPResponse {
 
         return faultNode;
     }
-
-    ////////////////////////////////////////////////
-    //	UPnP Error
-    ////////////////////////////////////////////////
 
     private UPnPStatus upnpErr = new UPnPStatus();
 

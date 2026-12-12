@@ -18,10 +18,8 @@ import org.cybergarage.util.Debug;
 
 /** <p>HTTP request message with method, URI, headers, and content body. */
 public class HTTPRequest extends HTTPPacket {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates a request declaring HTTP/1.0, the version UPnP devices speak. */
     public HTTPRequest() {
         setVersion(HTTP.VERSION_10);
     }
@@ -44,10 +42,6 @@ public class HTTPRequest extends HTTPPacket {
         this(httpSock.getInputStream());
         setSocket(httpSock);
     }
-
-    ////////////////////////////////////////////////
-    //	Method
-    ////////////////////////////////////////////////
 
     private String method = null;
 
@@ -136,10 +130,6 @@ public class HTTPRequest extends HTTPPacket {
         return isMethod(HTTP.NOTIFY);
     }
 
-    ////////////////////////////////////////////////
-    //	URI
-    ////////////////////////////////////////////////
-
     private String uri = null;
 
     /**
@@ -180,10 +170,6 @@ public class HTTPRequest extends HTTPPacket {
         return getFirstLineToken(1);
     }
 
-    ////////////////////////////////////////////////
-    //	URI Parameter
-    ////////////////////////////////////////////////
-
     /**
      * <p>Parses the URI query string and returns the parameters as a ParameterList.
      *
@@ -219,10 +205,6 @@ public class HTTPRequest extends HTTPPacket {
         return paramList.getValue(name);
     }
 
-    ////////////////////////////////////////////////
-    //	SOAPAction
-    ////////////////////////////////////////////////
-
     /**
      * <p>Checks if this request has a SOAPAction header.
      *
@@ -231,10 +213,6 @@ public class HTTPRequest extends HTTPPacket {
     public boolean isSOAPAction() {
         return hasHeader(HTTP.SOAP_ACTION);
     }
-
-    ////////////////////////////////////////////////
-    // Host / Port
-    ////////////////////////////////////////////////
 
     private String requestHost = "";
 
@@ -277,10 +255,6 @@ public class HTTPRequest extends HTTPPacket {
         return requestPort;
     }
 
-    ////////////////////////////////////////////////
-    //	Socket
-    ////////////////////////////////////////////////
-
     private HTTPSocket httpSocket = null;
 
     /**
@@ -303,7 +277,6 @@ public class HTTPRequest extends HTTPPacket {
 
     /////////////////////////// /////////////////////
     //	local address/port
-    ////////////////////////////////////////////////
 
     /**
      * <p>Returns the local address of the underlying socket.
@@ -322,10 +295,6 @@ public class HTTPRequest extends HTTPPacket {
     public int getLocalPort() {
         return getSocket().getLocalPort();
     }
-
-    ////////////////////////////////////////////////
-    //	parseRequest
-    ////////////////////////////////////////////////
 
     /**
      * <p>Parses an HTTP request line and extracts method, URI, and version.
@@ -347,10 +316,6 @@ public class HTTPRequest extends HTTPPacket {
         return true;
     }
 
-    ////////////////////////////////////////////////
-    //	First Line
-    ////////////////////////////////////////////////
-
     /**
      * <p>Returns the HTTP version string for this request.
      *
@@ -370,10 +335,6 @@ public class HTTPRequest extends HTTPPacket {
         return getMethod() + " " + getURI() + " " + getHTTPVersion() + HTTP.CRLF;
     }
 
-    ////////////////////////////////////////////////
-    //	getHeader
-    ////////////////////////////////////////////////
-
     /**
      * <p>Returns the complete HTTP header as a string.
      *
@@ -390,10 +351,6 @@ public class HTTPRequest extends HTTPPacket {
         return str.toString();
     }
 
-    ////////////////////////////////////////////////
-    //	isKeepAlive
-    ////////////////////////////////////////////////
-
     /**
      * <p>Determines if this connection should be kept alive.
      *
@@ -408,10 +365,6 @@ public class HTTPRequest extends HTTPPacket {
         return true;
     }
 
-    ////////////////////////////////////////////////
-    //	read
-    ////////////////////////////////////////////////
-
     /**
      * <p>Reads the HTTP request from the underlying socket.
      *
@@ -420,10 +373,6 @@ public class HTTPRequest extends HTTPPacket {
     public boolean read() {
         return super.read(getSocket());
     }
-
-    ////////////////////////////////////////////////
-    //	POST (Response)
-    ////////////////////////////////////////////////
 
     /**
      * <p>Posts an HTTP response back to the client.
@@ -451,10 +400,6 @@ public class HTTPRequest extends HTTPPacket {
         return httpSock.post(httpRes, offset, length, isHeadRequest());
         // httpSock.close();
     }
-
-    ////////////////////////////////////////////////
-    //	POST (Request)
-    ////////////////////////////////////////////////
 
     private Socket postSocket = null;
 
@@ -594,10 +539,6 @@ public class HTTPRequest extends HTTPPacket {
         return post(host, port, false);
     }
 
-    ////////////////////////////////////////////////
-    //	set
-    ////////////////////////////////////////////////
-
     /**
      * <p>Copies the contents of the given HTTP request into this request.
      *
@@ -607,10 +548,6 @@ public class HTTPRequest extends HTTPPacket {
         set((HTTPPacket) httpReq);
         setSocket(httpReq.getSocket());
     }
-
-    ////////////////////////////////////////////////
-    //	OK/BAD_REQUEST
-    ////////////////////////////////////////////////
 
     /**
      * <p>Sends an HTTP response with the specified status code and no content.
@@ -652,10 +589,6 @@ public class HTTPRequest extends HTTPPacket {
     public boolean returnBadRequest() {
         return returnResponse(HTTPStatus.BAD_REQUEST);
     }
-
-    ////////////////////////////////////////////////
-    //	toString
-    ////////////////////////////////////////////////
 
     public String toString() {
         StringBuffer str = new StringBuffer();

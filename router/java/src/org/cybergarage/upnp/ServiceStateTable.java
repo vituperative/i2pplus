@@ -31,21 +31,12 @@ import java.util.Vector;
  * @since 1.0
  */
 public class ServiceStateTable extends Vector<StateVariable> {
-    ////////////////////////////////////////////////
-    //	Constants
-    ////////////////////////////////////////////////
 
+    /** <p>XML element name of the service state table in a subscription payload. */
     public static final String ELEM_NAME = "serviceStateTable";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty service state table. */
     public ServiceStateTable() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Get the state variable at the given position.

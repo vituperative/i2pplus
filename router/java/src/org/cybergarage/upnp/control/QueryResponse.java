@@ -16,10 +16,8 @@ import org.cybergarage.xml.*;
  * state variable query responses.
  */
 public class QueryResponse extends ControlResponse {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an empty query response. */
     public QueryResponse() {}
 
     /**
@@ -30,10 +28,6 @@ public class QueryResponse extends ControlResponse {
     public QueryResponse(SOAPResponse soapRes) {
         super(soapRes);
     }
-
-    ////////////////////////////////////////////////
-    //	Query
-    ////////////////////////////////////////////////
 
     /**
      * <p>Gets the return value node from the query response.
@@ -60,10 +54,6 @@ public class QueryResponse extends ControlResponse {
         if (node == null) return "";
         return node.getValue();
     }
-
-    ////////////////////////////////////////////////
-    //	Response
-    ////////////////////////////////////////////////
 
     /**
      * <p>Sets the response using the specified state variable.

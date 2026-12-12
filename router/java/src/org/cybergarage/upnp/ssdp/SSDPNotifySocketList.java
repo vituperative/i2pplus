@@ -20,10 +20,8 @@ import org.cybergarage.util.Debug;
  * @version 1.8
  */
 public class SSDPNotifySocketList extends Vector<SSDPNotifySocket> {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>The local addresses the notify sockets are bound to, or null for the default. */
     private InetAddress[] binds = null;
 
     /**
@@ -41,10 +39,6 @@ public class SSDPNotifySocketList extends Vector<SSDPNotifySocket> {
         this.binds = binds;
     }
 
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
-
     /**
      * <p>Returns the notify socket at the given index.
      *
@@ -54,10 +48,6 @@ public class SSDPNotifySocketList extends Vector<SSDPNotifySocket> {
     public SSDPNotifySocket getSSDPNotifySocket(int n) {
         return get(n);
     }
-
-    ////////////////////////////////////////////////
-    //	ControlPoint
-    ////////////////////////////////////////////////
 
     /**
      * <p>Hands the control point to every socket in this list.
@@ -71,10 +61,6 @@ public class SSDPNotifySocketList extends Vector<SSDPNotifySocket> {
             sock.setControlPoint(ctrlPoint);
         }
     }
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Opens a notify socket per bind address.
@@ -121,10 +107,6 @@ public class SSDPNotifySocketList extends Vector<SSDPNotifySocket> {
         }
         clear();
     }
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Starts the notification thread on every socket in this list.

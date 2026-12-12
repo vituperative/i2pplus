@@ -30,21 +30,12 @@ import java.util.*;
  * @since 1.0
  */
 public class PropertyList extends Vector<Property> {
-    ////////////////////////////////////////////////
-    //	Constants
-    ////////////////////////////////////////////////
 
+    /** <p>XML element name of a property list in an event property set. */
     public static final String ELEM_NAME = "PropertyList";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty property list. */
     public PropertyList() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Gets the property at the given position in this list.

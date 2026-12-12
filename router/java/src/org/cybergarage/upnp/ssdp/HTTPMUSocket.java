@@ -39,9 +39,6 @@ import org.cybergarage.util.Debug;
  *
  */
 public class HTTPMUSocket {
-    ////////////////////////////////////////////////
-    //	Member
-    ////////////////////////////////////////////////
 
     private InetSocketAddress ssdpMultiGroup = null;
     /** <p>The multicast socket used for SSDP. */
@@ -52,10 +49,7 @@ public class HTTPMUSocket {
     /** <p>I2P */
     private InetAddress _bindAddress;
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates a multicast socket that is not yet open. */
     public HTTPMUSocket() {}
 
     /**
@@ -72,10 +66,6 @@ public class HTTPMUSocket {
     protected void finalize() {
         close();
     }
-
-    ////////////////////////////////////////////////
-    //	bindAddr
-    ////////////////////////////////////////////////
 
     /**
      * <p>Get the local address.
@@ -113,10 +103,6 @@ public class HTTPMUSocket {
     public MulticastSocket getSocket() {
         return ssdpMultiSock;
     }
-
-    ////////////////////////////////////////////////
-    //	MulticastAddr
-    ////////////////////////////////////////////////
 
     /**
      * <p>Get the multicast inet address.
@@ -205,10 +191,6 @@ public class HTTPMUSocket {
         return true;
     }
 
-    ////////////////////////////////////////////////
-    //	send
-    ////////////////////////////////////////////////
-
     /**
      * <p>Send a multicast message.
      *
@@ -251,10 +233,6 @@ public class HTTPMUSocket {
         return send(msg, null, -1);
     }
 
-    ////////////////////////////////////////////////
-    //	post (HTTPRequest)
-    ////////////////////////////////////////////////
-
     /**
      * <p>Post an HTTP request as a multicast message.
      *
@@ -276,10 +254,6 @@ public class HTTPMUSocket {
     public boolean post(HTTPRequest req) {
         return send(req.toString(), null, -1);
     }
-
-    ////////////////////////////////////////////////
-    //	reveive
-    ////////////////////////////////////////////////
 
     /**
      * <p>Receive a multicast packet.

@@ -30,21 +30,12 @@ import java.util.Vector;
  * @since 1.0
  */
 public class DeviceList extends Vector<Device> {
-    ////////////////////////////////////////////////
-    //	Constants
-    ////////////////////////////////////////////////
 
+    /** <p>XML element name of a device list in a device description. */
     public static final String ELEM_NAME = "deviceList";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty device list. */
     public DeviceList() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Returns the device stored at the specified position.

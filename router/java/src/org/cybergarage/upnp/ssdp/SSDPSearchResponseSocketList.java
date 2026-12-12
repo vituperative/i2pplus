@@ -18,10 +18,8 @@ import org.cybergarage.upnp.*;
  * @version 1.8
  */
 public class SSDPSearchResponseSocketList extends Vector<SSDPSearchResponseSocket> {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>The local addresses the response sockets are bound to, or null for the default. */
     private InetAddress[] binds = null;
 
     /**
@@ -38,13 +36,6 @@ public class SSDPSearchResponseSocketList extends Vector<SSDPSearchResponseSocke
         this.binds = binds;
     }
 
-    ////////////////////////////////////////////////
-    //	ControlPoint
-
-    ////////////////////////////////////////////////
-    //	ControlPoint
-    ////////////////////////////////////////////////
-
     /**
      * <p>Sets the control point every socket in the list reports to.
      * @param ctrlPoint the control point every socket in the list reports to
@@ -57,10 +48,6 @@ public class SSDPSearchResponseSocketList extends Vector<SSDPSearchResponseSocke
         }
     }
 
-    ////////////////////////////////////////////////
-    //	get
-    ////////////////////////////////////////////////
-
     /**
      * <p>Gets the response socket at a position in the list.
      * @param n the zero-based position in the list
@@ -69,10 +56,6 @@ public class SSDPSearchResponseSocketList extends Vector<SSDPSearchResponseSocke
     public SSDPSearchResponseSocket getSSDPSearchResponseSocket(int n) {
         return get(n);
     }
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Opens a response socket per bound interface on the given port.
@@ -129,10 +112,6 @@ public class SSDPSearchResponseSocketList extends Vector<SSDPSearchResponseSocke
         clear();
     }
 
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
-
     /**
      * <p>Starts the listener thread of every response socket.
      */
@@ -154,10 +133,6 @@ public class SSDPSearchResponseSocketList extends Vector<SSDPSearchResponseSocke
             sock.stop();
         }
     }
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Sends an M-SEARCH request from all sockets in the list.

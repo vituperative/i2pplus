@@ -31,10 +31,8 @@ import org.cybergarage.http.HTTP;
  * @since 1.0
  */
 public class SSDPNotifyRequest extends SSDPRequest {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an SSDP notification with the NOTIFY method and the wildcard URI. */
     public SSDPNotifyRequest() {
         setMethod(HTTP.NOTIFY);
         setURI("*");

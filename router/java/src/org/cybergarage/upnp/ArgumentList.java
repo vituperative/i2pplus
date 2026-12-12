@@ -29,21 +29,12 @@ import java.util.Vector;
  *
  */
 public class ArgumentList extends Vector<Argument> {
-    ////////////////////////////////////////////////
-    //	Constants
-    ////////////////////////////////////////////////
 
+    /** <p>XML element name of an argument list in a device description. */
     public static final String ELEM_NAME = "argumentList";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty argument list. */
     public ArgumentList() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Get an argument by index.
@@ -71,10 +62,6 @@ public class ArgumentList extends Vector<Argument> {
         }
         return null;
     }
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Set all the Argument which are Input Argument to the given value in the argument list

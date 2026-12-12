@@ -79,10 +79,6 @@ public class ControlPoint implements HTTPRequestListener {
     /** <p>True to allow IPv6 location URLs. */
     private static final boolean ALLOW_IPV6_LOCATION = true;
 
-    ////////////////////////////////////////////////
-    //	Member
-    ////////////////////////////////////////////////
-
     private SSDPNotifySocketList ssdpNotifySocketList;
     /** <p>Sockets receiving the SSDP search responses. */
     private SSDPSearchResponseSocketList ssdpSearchResponseSocketList;
@@ -105,14 +101,9 @@ public class ControlPoint implements HTTPRequestListener {
         return ssdpSearchResponseSocketList;
     }
 
-    ////////////////////////////////////////////////
-    //	Initialize
-    ////////////////////////////////////////////////
-
     static {
         UPnP.initialize();
     }
-
 
     /**
      * <p>Create a control point with specified ports and network bindings.
@@ -156,10 +147,6 @@ public class ControlPoint implements HTTPRequestListener {
         stop();
     }
 
-    ////////////////////////////////////////////////
-    // Mutex
-    ////////////////////////////////////////////////
-
     private Mutex mutex = new Mutex();
 
     /** <p>Lock the mutex */
@@ -171,10 +158,6 @@ public class ControlPoint implements HTTPRequestListener {
     public void unlock() {
         mutex.unlock();
     }
-
-    ////////////////////////////////////////////////
-    //	Port (SSDP)
-    ////////////////////////////////////////////////
 
     private int ssdpPort = 0;
 
@@ -196,10 +179,6 @@ public class ControlPoint implements HTTPRequestListener {
         ssdpPort = port;
     }
 
-    ////////////////////////////////////////////////
-    //	Port (EventSub)
-    ////////////////////////////////////////////////
-
     private int httpPort = 0;
 
     /**
@@ -220,10 +199,6 @@ public class ControlPoint implements HTTPRequestListener {
         httpPort = port;
     }
 
-    ////////////////////////////////////////////////
-    //	NMPR
-    ////////////////////////////////////////////////
-
     private boolean nmprMode;
 
     /**
@@ -243,10 +218,6 @@ public class ControlPoint implements HTTPRequestListener {
     public boolean isNMPRMode() {
         return nmprMode;
     }
-
-    ////////////////////////////////////////////////
-    //	Device List
-    ////////////////////////////////////////////////
 
     private NodeList devNodeList = new NodeList();
 
@@ -474,10 +445,6 @@ public class ControlPoint implements HTTPRequestListener {
         removeDevice(udn);
     }
 
-    ////////////////////////////////////////////////
-    //	Expired Device
-    ////////////////////////////////////////////////
-
     private Disposer deviceDisposer;
     /** <p>Interval between the expired device checks. */
     private long expiredDeviceMonitoringInterval;
@@ -532,10 +499,6 @@ public class ControlPoint implements HTTPRequestListener {
         return deviceDisposer;
     }
 
-    ////////////////////////////////////////////////
-    //	Notify
-    ////////////////////////////////////////////////
-
     private ListenerList deviceNotifyListenerList = new ListenerList();
 
     /**
@@ -572,10 +535,6 @@ public class ControlPoint implements HTTPRequestListener {
             }
         }
     }
-
-    ////////////////////////////////////////////////
-    //	SearchResponse
-    ////////////////////////////////////////////////
 
     private ListenerList deviceSearchResponseListenerList = new ListenerList();
 
@@ -615,13 +574,10 @@ public class ControlPoint implements HTTPRequestListener {
         }
     }
 
-    /////////////////////////////////////////////////////////////////////
-    // Device status changes (device added or removed)
-    // Applications that support the DeviceChangeListener interface are
-    // notified immediately when a device is added to, or removed from,
-    // the control point.
-    /////////////////////////////////////////////////////////////////////
-
+    /**
+     * <p>The listeners notified immediately when a device is added to, or removed from,
+     * the control point.
+     */
     ListenerList deviceChangeListenerList = new ListenerList();
 
     /**
@@ -668,7 +624,6 @@ public class ControlPoint implements HTTPRequestListener {
         }
     }
 
-
     /**
      * <p>Handle a received SSDP notification packet.
      *
@@ -694,10 +649,6 @@ public class ControlPoint implements HTTPRequestListener {
         if (packet.isRootDevice() == true) addDevice(packet);
         performSearchResponseListener(packet);
     }
-
-    ////////////////////////////////////////////////
-    //	M-SEARCH
-    ////////////////////////////////////////////////
 
     private int searchMx = SSDP.DEFAULT_MSEARCH_MX;
 
@@ -746,10 +697,6 @@ public class ControlPoint implements HTTPRequestListener {
         search(ST.ROOT_DEVICE, SSDP.DEFAULT_MSEARCH_MX);
     }
 
-    ////////////////////////////////////////////////
-    //	EventSub HTTPServer
-    ////////////////////////////////////////////////
-
     private HTTPServerList httpServerList = new HTTPServerList();
 
     /**
@@ -782,10 +729,6 @@ public class ControlPoint implements HTTPRequestListener {
 
         httpReq.returnBadRequest();
     }
-
-    ////////////////////////////////////////////////
-    //	Event Listener
-    ////////////////////////////////////////////////
 
     private ListenerList eventListenerList = new ListenerList();
 
@@ -822,10 +765,6 @@ public class ControlPoint implements HTTPRequestListener {
             listener.eventNotifyReceived(uuid, seq, name, value);
         }
     }
-
-    ////////////////////////////////////////////////
-    //	Subscription
-    ////////////////////////////////////////////////
 
     private String eventSubURI = DEFAULT_EVENTSUB_URI;
 
@@ -988,7 +927,6 @@ public class ControlPoint implements HTTPRequestListener {
         }
     }
 
-
     /**
      * <p>Find the service holding a subscription.
      *
@@ -1005,7 +943,6 @@ public class ControlPoint implements HTTPRequestListener {
         }
         return null;
     }
-
 
     /**
      * <p>Renew the subscriptions of a device and of its embedded devices.
@@ -1051,10 +988,6 @@ public class ControlPoint implements HTTPRequestListener {
         renewSubscriberService(Subscription.INFINITE_VALUE);
     }
 
-    ////////////////////////////////////////////////
-    //	Subscriber
-    ////////////////////////////////////////////////
-
     private RenewSubscriber renewSubscriber;
 
     /**
@@ -1075,7 +1008,6 @@ public class ControlPoint implements HTTPRequestListener {
         return renewSubscriber;
     }
 
-
     /**
      * <p>Start the listening sockets and search for devices.
      *
@@ -1085,10 +1017,6 @@ public class ControlPoint implements HTTPRequestListener {
      */
     public boolean start(String target, int mx) {
         stop();
-
-        ////////////////////////////////////////
-        // HTTP Server
-        ////////////////////////////////////////
 
         int retryCnt = 0;
         int bindPort = getHTTPPort();
@@ -1107,10 +1035,6 @@ public class ControlPoint implements HTTPRequestListener {
         httpServerList.addRequestListener(this);
         httpServerList.start();
 
-        ////////////////////////////////////////
-        // Notify Socket
-        ////////////////////////////////////////
-
         SSDPNotifySocketList ssdpNotifySocketList = getSSDPNotifySocketList();
         if (ssdpNotifySocketList.open() == false) {
             Debug.warning("Failed to open SSDP notify port 1900");
@@ -1118,10 +1042,6 @@ public class ControlPoint implements HTTPRequestListener {
         }
         ssdpNotifySocketList.setControlPoint(this);
         ssdpNotifySocketList.start();
-
-        ////////////////////////////////////////
-        // SeachResponse Socket
-        ////////////////////////////////////////
 
         int ssdpPort = getSSDPPort();
         retryCnt = 0;
@@ -1140,23 +1060,11 @@ public class ControlPoint implements HTTPRequestListener {
         ssdpSearchResponseSocketList.setControlPoint(this);
         ssdpSearchResponseSocketList.start();
 
-        ////////////////////////////////////////
-        // search root devices
-        ////////////////////////////////////////
-
         search(target, mx);
-
-        ////////////////////////////////////////
-        // Disposer
-        ////////////////////////////////////////
 
         Disposer disposer = new Disposer(this);
         setDeviceDisposer(disposer);
         disposer.start();
-
-        ////////////////////////////////////////
-        // Subscriber
-        ////////////////////////////////////////
 
         if (isNMPRMode() == true) {
             RenewSubscriber renewSub = new RenewSubscriber(this);
@@ -1210,19 +1118,11 @@ public class ControlPoint implements HTTPRequestListener {
         httpServerList.close();
         httpServerList.clear();
 
-        ////////////////////////////////////////
-        // Disposer
-        ////////////////////////////////////////
-
         Disposer disposer = getDeviceDisposer();
         if (disposer != null) {
             disposer.stop();
             setDeviceDisposer(null);
         }
-
-        ////////////////////////////////////////
-        // Subscriber
-        ////////////////////////////////////////
 
         RenewSubscriber renewSub = getRenewSubscriber();
         if (renewSub != null) {
@@ -1238,10 +1138,6 @@ public class ControlPoint implements HTTPRequestListener {
 
         return true;
     }
-
-    ////////////////////////////////////////////////
-    //	userData
-    ////////////////////////////////////////////////
 
     private Object userData = null;
 
@@ -1264,10 +1160,9 @@ public class ControlPoint implements HTTPRequestListener {
         return userData;
     }
 
-    ////////////////////////////////////////////////
-    //	print
-    ////////////////////////////////////////////////
-
+    /**
+     * <p>Writes each discovered device's name, lease time and elapsed time to the debug log.
+     */
     public void print() {
         DeviceList devList = getDeviceList();
         int devCnt = devList.size();

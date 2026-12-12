@@ -31,21 +31,12 @@ import java.util.Vector;
  * @since 1.0
  */
 public class IconList extends Vector<Icon> {
-    ////////////////////////////////////////////////
-    //	Constants
-    ////////////////////////////////////////////////
 
+    /** <p>XML element name of an icon list in a device description. */
     public static final String ELEM_NAME = "iconList";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty icon list. */
     public IconList() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Get the icon at the given position.

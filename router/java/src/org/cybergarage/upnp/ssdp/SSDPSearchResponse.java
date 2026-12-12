@@ -32,10 +32,8 @@ import org.cybergarage.upnp.*;
  * @since 1.0
  */
 public class SSDPSearchResponse extends SSDPResponse {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an OK search response with the default lease time and our server name. */
     public SSDPSearchResponse() {
         setStatusCode(HTTPStatus.OK);
         setCacheControl(Device.DEFAULT_LEASE_TIME);

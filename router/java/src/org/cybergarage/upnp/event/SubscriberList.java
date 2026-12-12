@@ -30,15 +30,9 @@ import java.util.*;
  * @since 1.0
  */
 public class SubscriberList extends Vector<Subscriber> {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an empty subscriber list. */
     public SubscriberList() {}
-
-    ////////////////////////////////////////////////
-    //	Methods
-    ////////////////////////////////////////////////
 
     /**
      * <p>Gets the subscriber at the specified index, swallowing list failures.

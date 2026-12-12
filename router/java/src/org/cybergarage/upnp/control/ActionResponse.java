@@ -15,10 +15,8 @@ import org.cybergarage.xml.*;
  * functionality.
  */
 public class ActionResponse extends ControlResponse {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an action response with the empty EXT header UPnP requires. */
     public ActionResponse() {
         setHeader(HTTP.EXT, "");
     }
@@ -32,10 +30,6 @@ public class ActionResponse extends ControlResponse {
         super(soapRes);
         setHeader(HTTP.EXT, "");
     }
-
-    ////////////////////////////////////////////////
-    //	Response
-    ////////////////////////////////////////////////
 
     /**
      * <p>Sets the response for the specified action.
@@ -81,10 +75,6 @@ public class ActionResponse extends ControlResponse {
 
         return actionNameResNode;
     }
-
-    ////////////////////////////////////////////////
-    //	getResponse
-    ////////////////////////////////////////////////
 
     /**
      * <p>Gets the completed action response node.

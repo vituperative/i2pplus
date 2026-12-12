@@ -15,10 +15,8 @@ import org.cybergarage.xml.*;
  * functionality.
  */
 public class ActionRequest extends ControlRequest {
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
 
+    /** <p>Creates an empty action request, to be filled in before it is sent. */
     public ActionRequest() {}
 
     /**
@@ -29,10 +27,6 @@ public class ActionRequest extends ControlRequest {
     public ActionRequest(HTTPRequest httpReq) {
         set(httpReq);
     }
-
-    ////////////////////////////////////////////////
-    //	Action
-    ////////////////////////////////////////////////
 
     /**
      * <p>Gets the action node from the request.
@@ -80,10 +74,6 @@ public class ActionRequest extends ControlRequest {
         return argList;
     }
 
-    ////////////////////////////////////////////////
-    //	setRequest
-    ////////////////////////////////////////////////
-
     /**
      * <p>Sets the request with the specified action and argument list.
      *
@@ -107,10 +97,6 @@ public class ActionRequest extends ControlRequest {
         String soapAction = "\"" + serviceType + "#" + actionName + "\"";
         setSOAPAction(soapAction);
     }
-
-    ////////////////////////////////////////////////
-    //	Contents
-    ////////////////////////////////////////////////
 
     /**
      * <p>Creates the response content node for one action.
@@ -139,10 +125,6 @@ public class ActionRequest extends ControlRequest {
 
         return actionNode;
     }
-
-    ////////////////////////////////////////////////
-    //	post
-    ////////////////////////////////////////////////
 
     /**
      * <p>Posts the action request and gets the response.

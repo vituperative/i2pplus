@@ -23,10 +23,7 @@ public class ControlRequest extends SOAPRequest {
     private static final String WAN_IPV6_CONNECTION =
             "urn:schemas-upnp-org:service:WANIPv6FirewallControl:1";
 
-    ////////////////////////////////////////////////
-    //	Constructor
-    ////////////////////////////////////////////////
-
+    /** <p>Creates an empty control request. */
     public ControlRequest() {}
 
     /**
@@ -37,10 +34,6 @@ public class ControlRequest extends SOAPRequest {
     public ControlRequest(HTTPRequest httpReq) {
         set(httpReq);
     }
-
-    ////////////////////////////////////////////////
-    //	Query
-    ////////////////////////////////////////////////
 
     /**
      * <p>Checks if this is a query control request.
@@ -59,10 +52,6 @@ public class ControlRequest extends SOAPRequest {
     public boolean isActionControl() {
         return !isQueryControl();
     }
-
-    ////////////////////////////////////////////////
-    //	setRequest
-    ////////////////////////////////////////////////
 
     /**
      * <p>Sets the request host and port for the specified service. Handles various edge cases

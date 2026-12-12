@@ -45,7 +45,7 @@ public LogoutServlet() {
      * <p>Logs the console out, or refuses to.
      *
      * @param req the request, GET or POST
-     * @param resp the response
+     * @param resp the response the logout redirect is written to
      * @throws IOException if the response's redirect cannot be written
      */
     private void handle(HttpServletRequest req, HttpServletResponse resp) throws IOException {

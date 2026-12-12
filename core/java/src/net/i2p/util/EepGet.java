@@ -2015,6 +2015,11 @@ public class EepGet {
         _unproductiveAttempts = 0;
         _bytesTransferred = 0;
         _notModified = false;
+        // The status of the last attempt is what names a failure that ended on a
+        // status line rather than an exception, so a reused instance must not
+        // report the previous fetch's answer as this one's.
+        _responseCode = -1;
+        _responseText = null;
         _totalBytesKnown = -1;
         _redirects.set(0);
         final int fetchGeneration = ++_fetchGeneration;
@@ -2024,7 +2029,14 @@ public class EepGet {
         if (_log.shouldDebug())
             _log.debug("[Eepget] Fetching (" + (_shouldProxy ? "proxied" : "direct") + ")\n* Request: " + redactedUrl(_actualURL));
         boolean usedStallImmediateRetry = false;
-        IOException lastFailure = null;
+        // Why the last attempt failed, in words. An attempt that ends on the
+        // server's status line throws nothing, so there is no exception to name:
+        // 552 of 2,754 fetch-failure rows on a live router reported "Unknown
+        // reason" for a fetch that had asked once and been told "not found".
+        String lastReason = null;
+        // The status line of the last attempt, when that attempt ended on one, so
+        // the number stays greppable beside the words the reason names.
+        int lastStatusCode = -1;
         while (_keepFetching) {
             final long now = System.currentTimeMillis();
             if (_fetchDeadlineMs > 0 && now >= _fetchDeadlineMs)
@@ -2085,6 +2097,14 @@ public class EepGet {
                 }
                 if (!_transferFailed)
                     return true;
+                // The attempt ended on the server's status line, not on an
+                // exception, so it never reached the catch below that counts one
+                // and names the failure. It is still an attempt, and the status is
+                // the reason: without this the final row reads "Attempts: 0" and
+                // "Unknown reason" for a fetch that asked once and was told 404.
+                _currentAttempt++;
+                lastReason = statusFailureReason(_responseCode, _responseText);
+                lastStatusCode = _responseCode;
                 break;
             } catch (IOException ioe) {
                 // At catch time (pre-finally) only the watchdog can have
@@ -2096,7 +2116,10 @@ public class EepGet {
                 // The baseline is this attempt's body progress; header and
                 // connect phases advance no body bytes, so a file length
                 // loaded by sendRequest() is never mistaken for progress.
-                lastFailure = ioe;
+                lastReason = failureReason(ioe, inactivityBudget());
+                // This attempt ended on an exception, not a status line, so the
+                // status of an earlier attempt is no longer the last word.
+                lastStatusCode = -1;
                 stalledProgressing = _keepFetching
                         && !isTotalBudgetExhausted(_fetchTotalTimeout,
                                 fetchStartMs, System.currentTimeMillis())
@@ -2106,10 +2129,14 @@ public class EepGet {
                     _listeners.get(i).attemptFailed(_url, _bytesTransferred, _bytesRemaining, _currentAttempt, _numRetries, ioe);
                 // INFO, not WARN: this is one attempt of several, and the retry
                 // loop follows it up. The final "All retrieval attempts failed"
-                // stays a WARN, so nothing is lost at WARN level.
+                // stays a WARN, so nothing is lost at WARN level. The attempt
+                // number is 1-based over the attempt ceiling: the loop gives up
+                // after numRetries + 1 attempts that moved no bytes, so printing
+                // the retry count alone showed "Attempt 0/10" for the first
+                // attempt and let a final "Attempt 10/10" read as one to go.
                 if (_log.shouldInfo())
-                    _log.info("[Eepget] Attempt " + _currentAttempt + '/' + _numRetries + " for " +
-                              urlLabel(_url) + " failed -> " + failureReason(ioe, inactivityBudget()));
+                    _log.info("[Eepget] Attempt " + (_currentAttempt + 1) + '/' + (_numRetries + 1) + " for " +
+                              urlLabel(_url) + " failed -> " + lastReason);
                 if (ioe instanceof MalformedURLException ||
                     ioe instanceof UnknownHostException ||
                     ioe instanceof ConnectException) // proxy or nonproxied host Connection Refused
@@ -2195,8 +2222,9 @@ public class EepGet {
         // total alone does not show it.
         if (_log.shouldWarn())
             _log.warn("[Eepget] Fetch failed for " + urlLabel(_url) + " -> " +
-                      (lastFailure != null ? failureReason(lastFailure, inactivityBudget()) : "Unknown reason") +
-                      "\n* Attempts: " + _currentAttempt + " * Without data: " + _unproductiveAttempts);
+                      (lastReason != null ? lastReason : "No attempt completed") +
+                      "\n* Attempts: " + _currentAttempt + " * Without data: " + _unproductiveAttempts +
+                      (lastStatusCode > 0 ? " * Status: " + lastStatusCode : ""));
         return false;
     }
 
@@ -2237,6 +2265,75 @@ public class EepGet {
         if (t instanceof SocketException) {return "Socket error";}
         String name = t.getClass().getSimpleName();
         return cut(!name.isEmpty() ? name : t.getClass().getName());
+    }
+
+    /**
+     * <p>The words for an attempt that ended on the server's status line instead of
+     * throwing. A 404 or a 503 is a complete answer, so no exception is involved and
+     * the fetch loop has nothing to name: 552 of 2,754 fetch-failure rows on a live
+     * router read "Unknown reason" for a fetch that had asked once and been told
+     * "not found".
+     * <p>The server's own reason phrase is used when it sent one - it is the
+     * standard wording for the code and it carries detail no fixed table has. The
+     * table below is for the status lines sent without one, and for the two cases
+     * whose words are not the phrase at all: a success code sent to a Range request
+     * we cannot splice, and a redirect we cannot follow.
+     *
+     * @param code the response code, or a non-positive figure when no status line
+     *             was read at all
+     * @param text the reason phrase from the status line, or null when there was none
+     * @return the words for the failure, never null and never empty
+     * @since 0.9.72+
+     */
+    static String statusFailureReason(int code, String text) {
+        if (code <= 0)
+            return "No response from the server";
+        // Asked for the rest of a partial file, got a success code for the whole of
+        // it, and the stream cannot be rewound to drop the head we already have.
+        if (code < 300)
+            return "Server sent the whole file, not the rest of it";
+        if (text != null && !text.isEmpty())
+            return cut(briefReason(text));
+        // 3xx with no phrase: the redirect cases are handled in readHeaders(), so
+        // one reaching here had a location we could not use.
+        if (code < 400)
+            return "Server redirected to an address we cannot follow";
+        switch (code) {
+            case 400: return "Bad request";
+            case 401: return "Server wants credentials";
+            case 403: return "Server refused the request";
+            case 404: return "Not found";
+            case 405: return "Method not allowed";
+            case 406: return "Server refused our request headers";
+            case 408: return "Server gave up waiting for the request";
+            case 410: return "No longer available";
+            case 411: return "Server wants a content length";
+            case 413: return "Request too large";
+            case 414: return "URL too long";
+            case 416: return "Server could not resume from that offset";
+            case 418:
+            case 420: return "Server asked us to back off";
+            case 421: return "Server is not the one for this name";
+            case 423: return "Resource is locked";
+            case 424: return "A dependency of the request failed";
+            case 426: return "Server wants a different protocol";
+            case 428: return "Server wants a precondition";
+            case 429: return "Server is rate limiting us";
+            case 431: return "Request headers too large";
+            case 451: return "Blocked by a legal demand";
+            case 500: return "Server error";
+            case 501: return "Not implemented";
+            case 502: return "Bad gateway";
+            case 503: return "Server unavailable";
+            case 504: return "Gateway timeout";
+            case 505: return "HTTP version not supported";
+            case 506: return "Variant negotiation loop";
+            case 507: return "Insufficient storage";
+            case 508: return "Loop detected by the server";
+            case 510: return "Extension not implemented";
+            case 511: return "Network access requires authentication";
+            default: return "Server returned an error";
+        }
     }
 
     /**

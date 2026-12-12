@@ -416,6 +416,48 @@ public class EepGetTest extends TestCase {
     }
 
     /**
+     * <p>A status failure counts as an attempt. A 404 is a complete answer, so
+     * nothing is thrown, and the loop exited through the path that never increments
+     * the counter: the final row read "Attempts: 0 * Without data: 0" for a fetch
+     * that had asked once and been told "not found", and the console said the
+     * transfer failed after 0 attempts.
+     *
+     * @throws Exception on server bind failure
+     */
+    public void testErrorStatusCountsTheAttempt() throws Exception {
+        final byte[] errBody = pattern(500);
+        TestServer server = startServer(new Handler() {
+            @Override
+            public void handle(TestServer s, String requestLine, Map<String, String> headers, OutputStream out) throws IOException {
+                writeResponse(out, 404, errBody.length, errBody);
+            }
+        });
+        EepGet get = newFetch(server.url("/missing"), 0);
+        final int[] attempts = {-1};
+        get.addStatusListener(new EepGet.StatusListener() {
+            @Override
+            public void bytesTransferred(long alreadyTransferred, int currentWrite, long transferred,
+                                         long bytesRemaining, String url) {}
+            @Override
+            public void transferComplete(long alreadyTransferred, long transferred, long bytesRemaining,
+                                         String url, String outputFile, boolean notModified) {}
+            @Override
+            public void attemptFailed(String url, long transferred, long bytesRemaining, int currentAttempt,
+                                      int numRetries, Exception cause) {}
+            @Override
+            public void transferFailed(String url, long transferred, long bytesRemaining, int currentAttempt) {
+                attempts[0] = currentAttempt;
+            }
+            @Override
+            public void headerReceived(String url, int currentAttempt, String key, String val) {}
+            @Override
+            public void attempting(String url) {}
+        });
+        assertFalse(get.fetch(FETCH_TIMEOUT, TOTAL_TIMEOUT, FETCH_TIMEOUT));
+        assertEquals("a status failure is one attempt", 1, attempts[0]);
+    }
+
+    /**
      * <p>An empty upstream response (server accepts then closes without writing any
      * body) must be retried when retries are configured, and the retry must
      * succeed once the server serves data. This is the client-side counterpart of

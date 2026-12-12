@@ -13,18 +13,67 @@ import net.i2p.util.EventDispatcher;
 import net.i2p.util.Log;
 
 /**
- * <p>Start, track, and expire the I2PTunnelDCCClients.
- * <pre>
- *
- *                                            direct conn
- *                &lt;---&gt; I2PTunnelDCCServer &lt;---------------&gt;I2PTunnelDCCClient &lt;----&gt;
- *   originating                                                                     responding
- *   chat client                                                                     chat client
- *        CHAT    ---&gt; I2PTunnelIRCClient --&gt; IRC server --&gt; I2TunnelIRCClient -----&gt;
- *        SEND    ---&gt; I2PTunnelIRCClient --&gt; IRC server --&gt; I2TunnelIRCClient -----&gt;
- *        RESUME  &lt;--- I2PTunnelIRCClient &lt;-- IRC server &lt;-- I2TunnelIRCClient &lt;-----
- *        ACCEPT  ---&gt; I2PTunnelIRCClient --&gt; IRC server --&gt; I2TunnelIRCClient -----&gt;
- * </pre>
+ * <p>Start, track, and expire the I2PTunnelDCCClients. The IRC commands go
+ * through the IRC server; the file a <code>DCC SEND</code> proposes does not —
+ * it goes from a DCC server on this router to a DCC client on the other one,
+ * over an I2P tunnel. <code>CHAT</code>, <code>SEND</code> and
+ * <code>ACCEPT</code> run from the originating client to the responding one,
+ * and <code>RESUME</code> comes back the other way.
+ * <figure class="diagram">
+ * <svg class="dgm" viewBox="0 0 940 320" role="img" aria-labelledby="dccflow-title dccflow-desc" xmlns="http://www.w3.org/2000/svg" style="min-width:940px">
+ * <title id="dccflow-title">Two chat clients, two paths</title>
+ * <desc id="dccflow-desc">The IRC commands travel through the IRC server over the IRC tunnel. The file a DCC SEND proposes travels through the DCC server and the DCC client over an I2P tunnel, and never reaches the IRC server. CHAT, SEND and ACCEPT go from the originating client to the responding one; RESUME returns.</desc>
+ * <defs>
+ * <marker id="dccflow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="dgm-head" d="M 0 0 L 10 5 L 0 10 z"/></marker>
+ * </defs>
+ * <text class="dgm-heading" x="216" y="44">DCC - the file itself, over an I2P tunnel</text>
+ * <rect class="dgm-boundary" x="416" y="52" width="108" height="88" rx="6"/>
+ * <text class="dgm-heading" x="424" y="70">I2P</text>
+ * <g class="dgm-arrow">
+ * <line x1="160" y1="96" x2="216" y2="96" marker-start="url(#dccflow-head)" marker-end="url(#dccflow-head)"/>
+ * <line x1="392" y1="96" x2="548" y2="96" marker-start="url(#dccflow-head)" marker-end="url(#dccflow-head)"/>
+ * <line x1="724" y1="96" x2="820" y2="96" marker-start="url(#dccflow-head)" marker-end="url(#dccflow-head)"/>
+ * </g>
+ * <text class="dgm-label" x="188" y="100" text-anchor="middle">TCP</text>
+ * <text class="dgm-label" x="470" y="100" text-anchor="middle">TUNNEL</text>
+ * <text class="dgm-label" x="772" y="100" text-anchor="middle">TCP</text>
+ * <rect class="dgm-node" x="24" y="60" width="136" height="202" rx="6"/>
+ * <text class="dgm-name" x="92" y="150" text-anchor="middle">Originating</text>
+ * <text class="dgm-name" x="92" y="170" text-anchor="middle">chat client</text>
+ * <rect class="dgm-node" x="820" y="60" width="96" height="202" rx="6"/>
+ * <text class="dgm-name" x="868" y="150" text-anchor="middle">Responding</text>
+ * <text class="dgm-name" x="868" y="170" text-anchor="middle">chat client</text>
+ * <rect class="dgm-node" x="216" y="66" width="176" height="60" rx="6"/>
+ * <text class="dgm-name" x="304" y="90" text-anchor="middle">I2PTunnelDCCServer</text>
+ * <text class="dgm-sub" x="304" y="108" text-anchor="middle">listens for inbound DCC</text>
+ * <rect class="dgm-node" x="548" y="66" width="176" height="60" rx="6"/>
+ * <text class="dgm-name" x="636" y="90" text-anchor="middle">I2PTunnelDCCClient</text>
+ * <text class="dgm-sub" x="636" y="108" text-anchor="middle">dials the responder's port</text>
+ * <text class="dgm-heading" x="216" y="186">CHAT, SEND AND ACCEPT</text>
+ * <g class="dgm-arrow">
+ * <line x1="160" y1="232" x2="216" y2="232" marker-end="url(#dccflow-head)"/>
+ * <line x1="392" y1="232" x2="462" y2="232" marker-end="url(#dccflow-head)"/>
+ * <line x1="558" y1="232" x2="616" y2="232" marker-end="url(#dccflow-head)"/>
+ * <line x1="776" y1="232" x2="820" y2="232" marker-end="url(#dccflow-head)"/>
+ * </g>
+ * <text class="dgm-label" x="188" y="236" text-anchor="middle">TCP</text>
+ * <text class="dgm-label" x="427" y="236" text-anchor="middle">IRC</text>
+ * <text class="dgm-label" x="587" y="236" text-anchor="middle">IRC</text>
+ * <text class="dgm-label" x="798" y="236" text-anchor="middle">TCP</text>
+ * <rect class="dgm-node" x="216" y="202" width="176" height="60" rx="6"/>
+ * <text class="dgm-name" x="304" y="226" text-anchor="middle">I2PTunnelIRCClient</text>
+ * <text class="dgm-sub" x="304" y="244" text-anchor="middle">rewrites the DCC line</text>
+ * <rect class="dgm-store" x="462" y="202" width="96" height="60" rx="6"/>
+ * <text class="dgm-name" x="510" y="230" text-anchor="middle">IRC server</text>
+ * <rect class="dgm-node" x="616" y="202" width="160" height="60" rx="6"/>
+ * <text class="dgm-name" x="696" y="226" text-anchor="middle">I2PTunnelIRCClient</text>
+ * <text class="dgm-sub" x="696" y="244" text-anchor="middle">rewrites it back</text>
+ * <g class="dgm-arrow">
+ * <path d="M 868 262 L 868 292 L 92 292 L 92 262" marker-end="url(#dccflow-head)"/>
+ * </g>
+ * <text class="dgm-label" x="480" y="296" text-anchor="middle">RESUME</text>
+ * </svg>
+ * </figure>
  *
  * @since 0.8.9
  */

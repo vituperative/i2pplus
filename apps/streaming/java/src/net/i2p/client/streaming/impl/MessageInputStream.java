@@ -34,11 +34,36 @@ import net.i2p.util.Log;
  * Avoids unnecessary copying by using {@link ByteArray} references.
  * <p><b>Lifecycle:</b> The stream can be closed locally or receive an EOF signal remotely.
  * Once closed, no further reads or message receptions are allowed.
- * <p><b>Usage:</b>
- * <pre>
- * I2PSession -&gt; MessageHandler -&gt; PacketHandler -&gt;
- *     ConnectionPacketHandler -&gt; MessageInputStream
- * </pre>
+ * <p><b>Usage:</b> This class sits at the end of the streaming receive chain —
+ * the session's messages become packets, packets are matched to a connection,
+ * and the bytes of those messages arrive here in order for the reader.
+ * <figure class="diagram">
+ * <svg class="dgm" viewBox="0 0 940 130" role="img" aria-labelledby="mis-chain-title mis-chain-desc" xmlns="http://www.w3.org/2000/svg" style="min-width:940px">
+ * <title id="mis-chain-title">Where MessageInputStream sits in the receive chain</title>
+ * <desc id="mis-chain-desc">An I2PSession hands its messages to the MessageHandler, which hands them to the PacketHandler, which hands them to the ConnectionPacketHandler, which hands them to the MessageInputStream. This class is the last of the five.</desc>
+ * <text class="dgm-heading" x="24" y="26">THE RECEIVE CHAIN, LEFT TO RIGHT</text>
+ * <g class="dgm-arrow">
+ * <line x1="115" y1="72" x2="182" y2="72" marker-end="url(#mis-chain-head)"/>
+ * <line x1="303" y1="72" x2="370" y2="72" marker-end="url(#mis-chain-head)"/>
+ * <line x1="484" y1="72" x2="551" y2="72" marker-end="url(#mis-chain-head)"/>
+ * <line x1="740" y1="72" x2="807" y2="72" marker-end="url(#mis-chain-head)"/>
+ * </g>
+ * <defs>
+ * <marker id="mis-chain-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="dgm-head" d="M 0 0 L 10 5 L 0 10 z"/></marker>
+ * </defs>
+ * <rect class="dgm-node" x="24" y="44" width="91" height="56" rx="6"/>
+ * <text class="dgm-name" x="70" y="76" text-anchor="middle">I2PSession</text>
+ * <rect class="dgm-node" x="182" y="44" width="121" height="56" rx="6"/>
+ * <text class="dgm-name" x="243" y="76" text-anchor="middle">MessageHandler</text>
+ * <rect class="dgm-node" x="370" y="44" width="114" height="56" rx="6"/>
+ * <text class="dgm-name" x="427" y="76" text-anchor="middle">PacketHandler</text>
+ * <rect class="dgm-node" x="551" y="44" width="189" height="56" rx="6"/>
+ * <text class="dgm-name" x="646" y="76" text-anchor="middle">ConnectionPacketHandler</text>
+ * <rect class="dgm-focal" x="807" y="44" width="106" height="56" rx="6"/>
+ * <text class="dgm-name" x="860" y="68" text-anchor="middle">MessageInput</text>
+ * <text class="dgm-name" x="860" y="86" text-anchor="middle">Stream</text>
+ * </svg>
+ * </figure>
  */
 class MessageInputStream extends InputStream {
 

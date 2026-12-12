@@ -43,7 +43,8 @@ import net.i2p.util.SimpleTimer2;
  * as we only support testing of IPv4.
  * Testing of IPv6 could be added in the future.
  * <p>
- * From {@code udp.html} on the website.
+ * From {@code udp.html} on the website, with the sequence redrawn in our own
+ * notation.
 
 <p>The automation of collaborative reachability testing for peers is
 enabled by a sequence of PeerTest messages.  With its proper
@@ -51,31 +52,46 @@ execution, a peer will be able to determine their own reachability
 and may update its behavior accordingly.  The testing process is
 quite simple:</p>
 
-<pre>
-        Alice                  Bob                  Charlie
-
-    runTest()
-    sendTestToBob()     receiveFromAliceAsBob()
-    PeerTest -------------------&gt;
-
-                        sendTestToCharlie()       receiveFromBobAsCharlie()
-                             PeerTest--------------------&gt;
-
-                        receiveFromCharlieAsBob()
-                                &lt;-------------------PeerTest
-
-    receiveTestReply()
-         &lt;-------------------PeerTest
-
-    receiveTestReply()
-         &lt;------------------------------------------PeerTest
-
-                                                  receiveFromAliceAsCharlie()
-    PeerTest------------------------------------------&gt;
-
-    receiveTestReply()
-         &lt;------------------------------------------PeerTest
-</pre>
+<figure class="diagram">
+<svg class="dgm" viewBox="0 0 940 440" role="img" aria-labelledby="peertest-seq-title peertest-seq-desc" xmlns="http://www.w3.org/2000/svg" style="min-width:940px">
+<title id="peertest-seq-title">The PeerTest message sequence</title>
+<desc id="peertest-seq-desc">Alice sends a PeerTest to Bob, Bob relays it to Charlie, Charlie returns it to Bob, Bob returns it to Alice, Charlie sends its own first PeerTest to Alice, Alice sends a PeerTest directly to Charlie, and Charlie returns a second PeerTest to Alice. Time runs downward; the dashed vertical lines are the three peers.</desc>
+<defs>
+<marker id="peertest-seq-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="dgm-head" d="M 0 0 L 10 5 L 0 10 z"/></marker>
+</defs>
+<text class="dgm-heading" x="24" y="26">THE PEER TEST SEQUENCE, RUN BY US AS ALICE</text>
+<g class="dgm-arrow dgm-optional">
+<line x1="110" y1="96" x2="110" y2="425"/>
+<line x1="470" y1="96" x2="470" y2="425"/>
+<line x1="830" y1="96" x2="830" y2="425"/>
+</g>
+<g class="dgm-arrow">
+<line x1="110" y1="130" x2="470" y2="130" marker-end="url(#peertest-seq-head)"/>
+<line x1="470" y1="175" x2="830" y2="175" marker-end="url(#peertest-seq-head)"/>
+<line x1="830" y1="220" x2="470" y2="220" marker-end="url(#peertest-seq-head)"/>
+<line x1="470" y1="265" x2="110" y2="265" marker-end="url(#peertest-seq-head)"/>
+<line x1="830" y1="310" x2="110" y2="310" marker-end="url(#peertest-seq-head)"/>
+<line x1="110" y1="355" x2="830" y2="355" marker-end="url(#peertest-seq-head)"/>
+<line x1="830" y1="400" x2="110" y2="400" marker-end="url(#peertest-seq-head)"/>
+</g>
+<text class="dgm-label" x="290" y="134" text-anchor="middle">PEERTEST TO BOB</text>
+<text class="dgm-label" x="650" y="179" text-anchor="middle">PEERTEST RELAYED</text>
+<text class="dgm-label" x="650" y="224" text-anchor="middle">PEERTEST BACK</text>
+<text class="dgm-label" x="290" y="269" text-anchor="middle">BOB'S REPLY</text>
+<text class="dgm-label" x="470" y="314" text-anchor="middle">CHARLIE'S FIRST</text>
+<text class="dgm-label" x="470" y="359" text-anchor="middle">PEERTEST DIRECT</text>
+<text class="dgm-label" x="470" y="404" text-anchor="middle">CHARLIE'S SECOND</text>
+<rect class="dgm-focal" x="65" y="40" width="90" height="56" rx="6"/>
+<text class="dgm-name" x="110" y="62" text-anchor="middle">Alice</text>
+<text class="dgm-sub" x="110" y="80" text-anchor="middle">runTest()</text>
+<rect class="dgm-node" x="425" y="40" width="90" height="56" rx="6"/>
+<text class="dgm-name" x="470" y="62" text-anchor="middle">Bob</text>
+<text class="dgm-sub" x="470" y="80" text-anchor="middle">first relay</text>
+<rect class="dgm-node" x="785" y="40" width="90" height="56" rx="6"/>
+<text class="dgm-name" x="830" y="62" text-anchor="middle">Charlie</text>
+<text class="dgm-sub" x="830" y="80" text-anchor="middle">second relay</text>
+</svg>
+</figure>
 
 <p>Each of the PeerTest messages carry a nonce identifying the
 test series itself, as initialized by Alice.  If Alice doesn't

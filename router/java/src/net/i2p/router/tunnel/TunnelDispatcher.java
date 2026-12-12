@@ -32,42 +32,51 @@ import net.i2p.util.SimpleTimer2;
 
 /**
  * <p>Handle the actual processing and forwarding of messages through the various tunnels.
- * <pre>
- * For each type of tunnel, it creates a chain of handlers, as follows:
- *
- * Following tunnels are created by us:
- *
- *     Outbound Gateway &gt; 0 hops:
- *       PumpedTunnelGateway
- *         BatchedRouterPreprocessor -&gt; OutboundSender -&gt; OutboundReceiver -&gt; OutNetMessagePool
- *
- *     Outbound zero-hop Gateway+Endpoint:
- *       TunnelGatewayZeroHop
- *         OutboundMessageDistributor -&gt; OutNetMessagePool
- *
- *     Inbound Endpoint &gt; 0 hops:
- *       TunnelParticipant
- *        FragmentHandler -&gt;  InboundEndpointProcessor -&gt; InboundMessageDistributor -&gt; InNetMessagePool
- *
- *     Inbound zero-hop Gateway+Endpoint:
- *       TunnelGatewayZeroHop
- *         InboundMessageDistributor -&gt; InNetMessagePool
- *
- *
- * Following tunnels are NOT created by us:
- *
- *     Participant (not gateway or endpoint)
- *       TunnelParticipant
- *         HopProcessor -&gt; OutNetMessagePool
- *
- *     Outbound Endpoint &gt; 0 hops:
- *       OutboundTunnelEndpoint
- *         FragmentHandler -&gt; HopProcessor -&gt; OutboundMessageDistributor -&gt; OutNetMessagePool
- *
- *     Inbound Gateway &gt; 0 hops:
- *       ThrottledPumpedTunnelGateway
- *         BatchedRouterPreprocessor -&gt; InboundSender -&gt; InboundGatewayReceiver -&gt; OutNetMessagePool
- * </pre>
+ * Each tunnel role has its own <code>join</code> method, and that method wires up
+ * one gateway, endpoint or hop and the chain of handlers that moves its messages.
+ * The tables below are that mapping, one row per role, with each chain reading
+ * left to right from where the message arrives to the pool it is handed to.
+ * <table class="doc-table">
+ * <caption>Tunnels this router builds</caption>
+ * <thead>
+ * <tr><th scope="col">Tunnel role</th><th scope="col">Built by</th><th scope="col">Gateway or endpoint</th><th scope="col">Handler chain</th></tr>
+ * </thead>
+ * <tbody>
+ * <tr><td>Outbound gateway, more than zero hops</td><td>{@link #joinOutbound(TunnelCreatorConfig)}</td>
+ * <td>{@link PumpedTunnelGateway}</td>
+ * <td>{@link BatchedRouterPreprocessor} → {@link OutboundSender} →
+ * {@link OutboundReceiver} → OutNetMessagePool</td></tr>
+ * <tr><td>Outbound zero-hop gateway and endpoint</td><td>{@link #joinOutbound(TunnelCreatorConfig)}</td>
+ * <td>{@link TunnelGatewayZeroHop}</td>
+ * <td>{@link OutboundMessageDistributor} → OutNetMessagePool</td></tr>
+ * <tr><td>Inbound endpoint, more than zero hops</td><td>{@link #joinInbound(TunnelCreatorConfig)}</td>
+ * <td>{@link TunnelParticipant}</td>
+ * <td>{@link FragmentHandler} → {@link InboundEndpointProcessor} →
+ * {@link InboundMessageDistributor} → InNetMessagePool</td></tr>
+ * <tr><td>Inbound zero-hop gateway and endpoint</td><td>{@link #joinInbound(TunnelCreatorConfig)}</td>
+ * <td>{@link TunnelGatewayZeroHop}</td>
+ * <td>{@link InboundMessageDistributor} → InNetMessagePool</td></tr>
+ * </tbody>
+ * </table>
+ * <table class="doc-table">
+ * <caption>Tunnels this router only takes a hop in</caption>
+ * <thead>
+ * <tr><th scope="col">Tunnel role</th><th scope="col">Built by</th><th scope="col">Hop handler</th><th scope="col">Handler chain</th></tr>
+ * </thead>
+ * <tbody>
+ * <tr><td>Participant, neither gateway nor endpoint</td><td>{@link #joinParticipant(HopConfig)}</td>
+ * <td>{@link TunnelParticipant}</td>
+ * <td>{@link HopProcessor} → OutNetMessagePool</td></tr>
+ * <tr><td>Outbound endpoint, more than zero hops</td><td>{@link #joinOutboundEndpoint(HopConfig)}</td>
+ * <td>{@link OutboundTunnelEndpoint}</td>
+ * <td>{@link FragmentHandler} → {@link HopProcessor} →
+ * {@link OutboundMessageDistributor} → OutNetMessagePool</td></tr>
+ * <tr><td>Inbound gateway, more than zero hops</td><td>{@link #joinInboundGateway(HopConfig)}</td>
+ * <td>{@link ThrottledPumpedTunnelGateway}</td>
+ * <td>{@link BatchedRouterPreprocessor} → {@link InboundSender} →
+ * {@link InboundGatewayReceiver} → OutNetMessagePool</td></tr>
+ * </tbody>
+ * </table>
  */
 public class TunnelDispatcher implements Service {
     /** <p>The router context. */

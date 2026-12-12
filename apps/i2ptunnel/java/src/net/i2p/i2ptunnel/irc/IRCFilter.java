@@ -645,13 +645,27 @@ abstract class IRCFilter {
     }
 
     /**
-     * <pre>
-     *  DCC CHAT chat xxx.b32.i2p i2p-port        -&gt; DCC CHAT chat IP port
-     *  DCC SEND file xxx.b32.i2p i2p-port length -&gt; DCC SEND file IP port length
-     *  DCC RESUME file i2p-port offset           -&gt; DCC RESUME file port offset
-     *  DCC ACCEPT file i2p-port offset           -&gt; DCC ACCEPT file port offset
-     *  DCC xxx                                   -&gt; null.
-     * </pre>
+     * <p>Rewrites a DCC line arriving from the IRC server into the form the local
+     * chat client understands — the I2P destination and port we advertised
+     * become the clearnet address and port it expects. Any other DCC line is
+     * blocked rather than rewritten.
+     * <table class="doc-table">
+     * <caption>Inbound DCC lines</caption>
+     * <thead>
+     * <tr><th scope="col">As it arrives</th><th scope="col">As we forward it</th></tr>
+     * </thead>
+     * <tbody>
+     * <tr><td><code>DCC CHAT chat xxx.b32.i2p i2p-port</code></td>
+     * <td><code>DCC CHAT chat IP port</code></td></tr>
+     * <tr><td><code>DCC SEND file xxx.b32.i2p i2p-port length</code></td>
+     * <td><code>DCC SEND file IP port length</code></td></tr>
+     * <tr><td><code>DCC RESUME file i2p-port offset</code></td>
+     * <td><code>DCC RESUME file port offset</code></td></tr>
+     * <tr><td><code>DCC ACCEPT file i2p-port offset</code></td>
+     * <td><code>DCC ACCEPT file port offset</code></td></tr>
+     * <tr><td>any other <code>DCC</code> line</td><td>blocked, returns null</td></tr>
+     * </tbody>
+     * </table>
      *
      * @param pfx the message through the "DCC " part
      * @param msg the message after the "DCC " part
@@ -737,13 +751,27 @@ abstract class IRCFilter {
     }
 
     /**
-     * <pre>
-     *  DCC CHAT chat IP port        -&gt; DCC CHAT chat xxx.b32.i2p i2p-port
-     *  DCC SEND file IP port length -&gt; DCC SEND file xxx.b32.i2p i2p-port length
-     *  DCC RESUME file port offset  -&gt; DCC RESUME file i2p-port offset
-     *  DCC ACCEPT file port offset  -&gt; DCC ACCEPT file i2p-port offset
-     *  DCC xxx                      -&gt; null.
-     * </pre>
+     * <p>Rewrites a DCC line leaving the local chat client into the form our
+     * tunnels answer — the clearnet address and port the client named become
+     * the I2P destination and port of the DCC tunnel we set up for it. Any
+     * other DCC line is blocked rather than rewritten.
+     * <table class="doc-table">
+     * <caption>Outbound DCC lines</caption>
+     * <thead>
+     * <tr><th scope="col">As the client sends it</th><th scope="col">As we forward it</th></tr>
+     * </thead>
+     * <tbody>
+     * <tr><td><code>DCC CHAT chat IP port</code></td>
+     * <td><code>DCC CHAT chat xxx.b32.i2p i2p-port</code></td></tr>
+     * <tr><td><code>DCC SEND file IP port length</code></td>
+     * <td><code>DCC SEND file xxx.b32.i2p i2p-port length</code></td></tr>
+     * <tr><td><code>DCC RESUME file port offset</code></td>
+     * <td><code>DCC RESUME file i2p-port offset</code></td></tr>
+     * <tr><td><code>DCC ACCEPT file port offset</code></td>
+     * <td><code>DCC ACCEPT file i2p-port offset</code></td></tr>
+     * <tr><td>any other <code>DCC</code> line</td><td>blocked, returns null</td></tr>
+     * </tbody>
+     * </table>
      *
      * @param pfx the message through the "DCC " part
      * @param msg the message after the "DCC " part

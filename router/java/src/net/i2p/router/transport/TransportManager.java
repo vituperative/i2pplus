@@ -262,8 +262,7 @@ public class TransportManager implements TransportEventListener {
     public TransportManager(RouterContext context) {
         _context = context;
         _log = _context.logManager().getLog(TransportManager.class);
-        _banLogger = new BanLogger();
-        _banLogger.initialize(context);
+        _banLogger = BanLogger.get(context);
         registerStats(context.statManager());
         _transports = new ConcurrentHashMap<>(2);
         _pluggableTransports = new HashMap<>(2);
@@ -1332,8 +1331,13 @@ public class TransportManager implements TransportEventListener {
                     TunnelManagerFacade tmf = _context.tunnelManager();
                     GhostPeerManager ghostMgr = tmf != null ? tmf.getGhostPeerManager() : null;
                     if (ghostMgr != null) {
-                        _banLogger.logBan(peer, _peerIP, "Unreachable on any transport -> Marked unreachable", 0, targetRI);
-                        ghostMgr.recordTimeout(peer);
+                        // Recorded once per exclusion, not once per timeout: the
+                        // peer keeps timing out while it is ghosted, and the record
+                        // of it says the same thing each time. 2,315 of these
+                        // records in 2h22m, 262 of them one peer already marked.
+                        if (ghostMgr.recordTimeout(peer)) {
+                            _banLogger.logBan(peer, _peerIP, "Unreachable on any transport -> Marked unreachable", 0, targetRI);
+                        }
                     } else {
                         // No pool manager yet (very early startup). There is no evidence of
                         // an offence, so the fallback records nothing further rather than

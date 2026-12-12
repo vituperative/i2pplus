@@ -290,9 +290,11 @@ static final long OFFENSE_DECAY_MS = 30 * 60 * 1000L;
      * made {@code putIfAbsent} silently no-op and left the peer unmarked.
      *
      * @param peer the router hash of the peer that timed out; our own hash is ignored
+     * @return true if this timeout put the peer into exclusion, false if it was
+     *         already excluded, is not excluded yet, or was not counted at all
      */
-    public void recordTimeout(Hash peer) {
-        recordTimeout(peer, Math.max(1, getTimeoutThreshold(_context)));
+    public boolean recordTimeout(Hash peer) {
+        return recordTimeout(peer, Math.max(1, getTimeoutThreshold(_context)));
     }
 
     /**
@@ -306,10 +308,12 @@ static final long OFFENSE_DECAY_MS = 30 * 60 * 1000L;
      * a peer that never answers stops being asked at all.
      *
      * @param peer the router hash of the peer that did not answer; our own hash is ignored
+     * @return true if this timeout put the peer into exclusion, false if it was
+     *         already excluded, is not excluded yet, or was not counted at all
      * @since 0.9.72+
      */
-    public void recordAmbiguousTimeout(Hash peer) {
-        recordTimeout(peer, Math.max(1, getAmbiguousTimeoutThreshold(_context)));
+    public boolean recordAmbiguousTimeout(Hash peer) {
+        return recordTimeout(peer, Math.max(1, getAmbiguousTimeoutThreshold(_context)));
     }
 
     /**
@@ -318,9 +322,11 @@ static final long OFFENSE_DECAY_MS = 30 * 60 * 1000L;
      *
      * @param peer the router hash of the peer that did not answer; our own hash is ignored
      * @param threshold strikes required before the peer is excluded, at least 1
+     * @return true if this strike put the peer into exclusion, false if it was
+     *         already excluded, is not excluded yet, or was not counted at all
      */
-    private void recordTimeout(Hash peer, int threshold) {
-        if (peer == null || peer.equals(_context.routerHash())) {return;}
+    private boolean recordTimeout(Hash peer, int threshold) {
+        if (peer == null || peer.equals(_context.routerHash())) {return false;}
 
         final long now = _context.clock().now();
         final double buildSuccess = _context.profileOrganizer().getTunnelBuildSuccess();
@@ -328,6 +334,7 @@ static final long OFFENSE_DECAY_MS = 30 * 60 * 1000L;
         final boolean underAttack = isUnderAttack(buildSuccess);
         GhostMark mark;
         boolean isActive;
+        boolean wasActive;
         // One monitor section for prune + mark + count.  _ghostMarks is private
         // to this class, so serialising every writer here makes the read/modify/
         // write below atomic and lets the active count be maintained by delta
@@ -349,7 +356,7 @@ static final long OFFENSE_DECAY_MS = 30 * 60 * 1000L;
             } else {
                 mark = new GhostMark(now + cooldown, offenses, now);
             }
-            boolean wasActive = cur != null && now < cur.until;
+            wasActive = cur != null && now < cur.until;
             _ghostMarks.put(peer, mark);
             // Every timeout that reaches here, whether it newly excludes the peer or
             // merely extends an existing mark, so the rate shows exclusion pressure
@@ -371,6 +378,12 @@ static final long OFFENSE_DECAY_MS = 30 * 60 * 1000L;
                        (underAttack ? " (network under stress)" : "") +
                        " - not yet excluded");
         }
+        // True only for the strike that put the peer into exclusion. A peer that
+        // stays excluded and keeps timing out re-extends the same mark, and the
+        // caller that records the event to the ban log records it once, not once
+        // per timeout - 2,315 "Marked unreachable" records in 2h22m, 262 of them
+        // one peer already marked.
+        return isActive && !wasActive;
     }
 
     /**

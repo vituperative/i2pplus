@@ -20,6 +20,10 @@
 
 set -u
 
+# The build and test scratch roots - the same ones run-tests.sh hands to ant and
+# the module builds write. See tools/scripts/build-paths.sh.
+. "$(cd "$(dirname "$0")" && pwd)/../scripts/build-paths.sh"
+
 TMPDIR_BASE="${TMPDIR_BASE:-/tmp/opencode}"
 MODULE="i2psnark"
 # extra -D properties a module's ant build needs (jetty's version pins);
@@ -63,7 +67,7 @@ done
 case "$MODULE" in
     i2psnark)
         BUILD="apps/i2psnark/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/i2psnark/junit"
+        REPORTS="${BUILD_ROOT}/reports/i2psnark/junit"
         SOURCEPATH="apps/i2psnark/java/src:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src:apps/jetty/java/src"
         TESTPATH="apps/i2psnark/java/test/junit"
         CP="$(find apps/jetty -name '*.jar' | tr '\n' ':')"
@@ -71,56 +75,56 @@ case "$MODULE" in
         ;;
     core)
         BUILD="core/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/core/junit"
+        REPORTS="${BUILD_ROOT}/reports/core/junit"
         SOURCEPATH="core/java/src:core/java/test/junit:router/java/src:apps/streaming/java/src"
         CP="$(find apps/jetty -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="core/java/src"
         ;;
     router)
         BUILD="router/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/router/junit"
+        REPORTS="${BUILD_ROOT}/reports/router/junit"
         SOURCEPATH="router/java/src:router/java/test/junit:core/java/src:apps/streaming/java/src:apps/ministreaming/java/src:apps/i2ptunnel/java/src"
         CP="$(find tools/test -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="router/java/src"
         ;;
     streaming)
         BUILD="apps/streaming/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/streaming/junit"
+        REPORTS="${BUILD_ROOT}/reports/streaming/junit"
         SOURCEPATH="apps/streaming/java/src:apps/streaming/java/test/junit:core/java/src:router/java/src:apps/ministreaming/java/src"
         CP="$(find tools/test -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="apps/streaming/java/src"
         ;;
     pack200)
         BUILD="apps/pack200/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/pack200/junit"
+        REPORTS="${BUILD_ROOT}/reports/pack200/junit"
         SOURCEPATH="apps/pack200/java/src:apps/pack200/java/test/junit"
         CP="$(find tools/test -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="apps/pack200/java/src"
         ;;
     sam)
         BUILD="apps/sam/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/sam/junit"
+        REPORTS="${BUILD_ROOT}/reports/sam/junit"
         SOURCEPATH="apps/sam/java/src:apps/sam/java/test:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src"
         CP="$(find tools/test -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="apps/sam/java/src"
         ;;
     routerconsole)
         BUILD="apps/routerconsole/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/routerconsole/junit"
+        REPORTS="${BUILD_ROOT}/reports/routerconsole/junit"
         SOURCEPATH="apps/routerconsole/java/src:apps/routerconsole/java/test/junit:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src:apps/jetty/java/src:apps/jrobin/java/src:apps/i2ptunnel/java/src:apps/desktopgui/src"
-        CP="$(find apps/jetty installer/lib/wrapper -name '*.jar' | tr '\n' ':')$(find /tmp/build-i2p/pkg-temp/lib -name '*.jar' ! -name 'routerconsole.jar' 2>/dev/null | tr '\n' ':')"
+        CP="$(find apps/jetty installer/lib/wrapper -name '*.jar' | tr '\n' ':')$(find ${BUILD_ROOT}/pkg-temp/lib -name '*.jar' ! -name 'routerconsole.jar' 2>/dev/null | tr '\n' ':')"
         LOGSCOPE="apps/routerconsole/java/src"
         ;;
     susidns)
         BUILD="apps/susidns/src/build.xml"
-        REPORTS="/tmp/build-i2p/reports/susidns/junit"
+        REPORTS="${BUILD_ROOT}/reports/susidns/junit"
         SOURCEPATH="apps/susidns/src/java/src:apps/susidns/src/java/test/junit:core/java/src:apps/jetty/java/src:apps/addressbook/java/src"
-        CP="$(find tools/test apps/jetty apps/susidns/src/lib installer/lib/wrapper -name '*.jar' | tr '\n' ':')$(find /tmp/build-i2p/pkg-temp/lib -name '*.jar' 2>/dev/null | tr '\n' ':')"
+        CP="$(find tools/test apps/jetty apps/susidns/src/lib installer/lib/wrapper -name '*.jar' | tr '\n' ':')$(find ${BUILD_ROOT}/pkg-temp/lib -name '*.jar' 2>/dev/null | tr '\n' ':')"
         LOGSCOPE="apps/susidns/src/java/src"
         ;;
     susimail)
         BUILD="apps/susimail/build.xml"
-        REPORTS="/tmp/build-i2p/reports/susimail/junit"
+        REPORTS="${BUILD_ROOT}/reports/susimail/junit"
         SOURCEPATH="apps/susimail/src/src:apps/susimail/src/test/junit:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src:apps/jetty/java/src"
         CP="$(find tools/test apps/jetty/jettylib -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="apps/susimail/src/src"
@@ -128,20 +132,20 @@ case "$MODULE" in
         # own build looks for that jar in apps/jetty/jettylib/, and a standalone run
         # of this module never puts it there - point it at the jar the jetty module
         # builds (needs `ant -q buildJetty` once).
-        ANTPROPS="-Djetty.pkg.dir=/tmp/build-i2p/apps/jetty/build"
+        ANTPROPS="-Djetty.pkg.dir=${BUILD_ROOT}/apps/jetty/build"
         ;;
     i2ptunnel)
         BUILD="apps/i2ptunnel/java/build.xml"
         # this module's suite target is plain `test`, not `junit.test`
         TARGET="test"
-        REPORTS="/tmp/build-i2p/reports/i2ptunnel/junit"
+        REPORTS="${BUILD_ROOT}/reports/i2ptunnel/junit"
         SOURCEPATH="apps/i2ptunnel/java/src:apps/i2ptunnel/java/test/junit:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src:apps/jetty/java/src"
         CP="$(find tools/test apps/jetty/jettylib -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="apps/i2ptunnel/java/src"
         ;;
     i2pcontrol)
         BUILD="apps/i2pcontrol/build.xml"
-        REPORTS="/tmp/build-i2p/reports/i2pcontrol/junit"
+        REPORTS="${BUILD_ROOT}/reports/i2pcontrol/junit"
         # the jsonrpc2 and jbcrypt sources are vendored under this module's java dir
         SOURCEPATH="apps/i2pcontrol/java:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src"
         TESTPATH="apps/i2pcontrol/java/test/junit"
@@ -150,7 +154,7 @@ case "$MODULE" in
         ;;
     addressbook)
         BUILD="apps/addressbook/build.xml"
-        REPORTS="/tmp/build-i2p/reports/addressbook/junit"
+        REPORTS="${BUILD_ROOT}/reports/addressbook/junit"
         SOURCEPATH="apps/addressbook/java/src:apps/addressbook/java/test/junit:core/java/src:router/java/src:apps/streaming/java/src:apps/ministreaming/java/src:apps/i2ptunnel/java/src"
         CP="$(find tools/test -name '*.jar' | tr '\n' ':')"
         # the module also vendors the metanotion block store, whose log findings
@@ -159,7 +163,7 @@ case "$MODULE" in
         ;;
     jetty)
         BUILD="apps/jetty/build.xml"
-        REPORTS="/tmp/build-i2p/reports/jetty/junit"
+        REPORTS="${BUILD_ROOT}/reports/jetty/junit"
         SOURCEPATH="apps/jetty/java/src:apps/jetty/java/test/junit:core/java/src"
         CP="$(find tools/test apps/jetty/jettylib -name '*.jar' | tr '\n' ':')"
         LOGSCOPE="apps/jetty/java/src"
@@ -169,7 +173,7 @@ case "$MODULE" in
         ;;
     jrobin)
         BUILD="apps/jrobin/java/build.xml"
-        REPORTS="/tmp/build-i2p/reports/jrobin/junit"
+        REPORTS="${BUILD_ROOT}/reports/jrobin/junit"
         # the rrd4j fork stands on its own: no i2p.jar, no router, nothing vendored
         # from another module
         SOURCEPATH="apps/jrobin/java/src:apps/jrobin/java/test/junit"

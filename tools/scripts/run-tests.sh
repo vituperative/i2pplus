@@ -65,8 +65,13 @@ if ! python3 -c 'import markdown_it' >/dev/null 2>&1; then
   fi
 fi
 
-RESULTS_DIR="/tmp/test-i2p"
-ANT_PROPS="-Dhamcrest.home=${HAMCREST} -Djunit.home=${JUNIT} -Dmockito.home=${MOCKITO} -Dscalatest.libs=${SCALA} -Djunit.reports.dir=${RESULTS_DIR}"
+# One scratch root for everything a build or a test writes, in one place and
+# handed to ant on every call, so the build files' ${java.io.tmpdir} defaults are
+# only fallbacks and the directories this script reads are the ones the build
+# wrote. See tools/scripts/build-paths.sh for why the two sides must agree.
+. "${SCRIPT_DIR}/build-paths.sh"
+RESULTS_DIR="${TEST_ROOT}"
+ANT_PROPS="-Dhamcrest.home=${HAMCREST} -Djunit.home=${JUNIT} -Dmockito.home=${MOCKITO} -Dscalatest.libs=${SCALA} -Djunit.reports.dir=${RESULTS_DIR} ${ANT_SCRATCH_PROPS}"
 
 # --- logging override -------------------------------------------------------
 # Every ant call in this script is quiet by default: its console output goes to
@@ -166,7 +171,7 @@ get_report_name() {
 
 get_build_props() {
   local dir="$1"
-  local build_root="${TMPDIR:-/tmp}/build-i2p"
+  local build_root="${BUILD_ROOT}"
   local props="-Dbuild.dir=${build_root}/${dir}/build"
   case "$dir" in
     apps/ministreaming/java)
@@ -224,7 +229,7 @@ run_build() {
 # Build jetty-i2p.jar without invoking jetty's ant build (which tries to download distro).
 # Compiles java/src against the jars in jettylib/.
 build_jetty() {
-  local build_root="${TMPDIR:-/tmp}/build-i2p"
+  local build_root="${BUILD_ROOT}"
   local out="${build_root}/apps/jetty/build"
   local jettylib="${REPO_ROOT}/apps/jetty/jettylib"
   local cp="${jettylib}/javax.servlet.jar:${jettylib}/jetty-util.jar:${jettylib}/jetty-http.jar:${jettylib}/jetty-io.jar:${jettylib}/jetty-security.jar:${jettylib}/jetty-servlet.jar:${jettylib}/jetty-webapp.jar:${jettylib}/jetty-xml.jar:${jettylib}/org.mortbay.jetty.jar:${jettylib}/commons-logging.jar:${jettylib}/jasper-runtime.jar:${jettylib}/tomcat-api.jar:${jettylib}/jsp-api.jar:${jettylib}/jetty-deploy.jar:${build_root}/core/java/build/i2p.jar"
@@ -283,7 +288,7 @@ build_jetty() {
 
 # Build desktopgui.jar (needs wrapper.jar from installer libs)
 build_desktopgui() {
-  local build_root="${TMPDIR:-/tmp}/build-i2p"
+  local build_root="${BUILD_ROOT}"
   local out="${build_root}/apps/desktopgui/build"
   local dist="${build_root}/apps/desktopgui/dist"
   mkdir -p "$out" "$dist"
@@ -467,17 +472,20 @@ read_result() {
 # names appearing under the workspace means something built an I2PAppContext
 # that ignored them - and a stray netDb/ or autotune.config is then one
 # `git add -A` away from being committed. The prunes are not test output: the
-# installer's sample data is tracked, and a logs/ under a vendored tool
-# distribution belongs to that tool. ant's distclean removes them all
-# (cleanTestArtifacts); keep the two name sets in step.
+# installer's sample data is tracked, a logs/ under a vendored tool
+# distribution belongs to that tool, and the scratch roots are the build and
+# test roots themselves, which land in the workspace only when TMPDIR points
+# there. The same names are ignored by git (.gitignore) and removed by ant's
+# distclean (cleanTestArtifacts); keep the three sets in step.
 check_no_runtime_artifacts() {
   local found
   found=$(find "$REPO_ROOT" -maxdepth 5 \
             \( -name .git -o -name dist -o -name node_modules -o -name sonarqube \
-               -o -name 'jetty-distribution-*' -o -path "${REPO_ROOT}/installer/resources" \) -prune -o \
+               -o -name 'jetty-distribution-*' -o -path "${REPO_ROOT}/installer/resources" \
+               -o -path "${BUILD_ROOT}" -o -path "${TEST_ROOT}" \) -prune -o \
             \( -name autotune.config -o -name sessionbans -o -name peerProfiles \
                -o -name netDb -o -name logs -o -name dht.dat -o -name '*.config.d' \
-               -o -name test-i2psnark-lookup \) -print 2>/dev/null |
+               -o -name test-i2psnark-lookup -o -name PrivateKeys -o -name run \) -print 2>/dev/null |
             sed "s|^${REPO_ROOT}/||" || true)
   if [ -n "$found" ]; then
     echo "ERROR: a test left runtime state in the source tree:" >&2

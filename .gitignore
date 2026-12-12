@@ -207,6 +207,9 @@ tools/scripts/tests/*
 # The build-file validator gates every ant and Gradle file in the tree, so it has
 # to be tracked along with the build files it checks.
 !tools/scripts/check-build-files.py
+# The scratch roots the test harness, the module builds and check-changes.sh all
+# have to agree on, so the one file that names them is tracked with them.
+!tools/scripts/build-paths.sh
 !tools/pmd/*.py
 !tools/pmd/*.css
 !tools/pmd/*.sh
@@ -310,6 +313,20 @@ wip/
 logs/
 core/java/logs/
 router/java/logs/
+
+# Router runtime state a test or a dev-run router writes when an I2PAppContext
+# is built without i2p.dir.* set. The same names run-tests.sh fails the suite on
+# (check_no_runtime_artifacts) and ant distclean removes (cleanTestArtifacts) -
+# keep the three sets in step.
+PrivateKeys/
+run/
+sessionbans/
+peerProfiles/
+netDb/
+autotune.config
+dht.dat
+*.config.d/
+test-i2psnark-lookup/
 
 # Logger config
 logger.config

@@ -538,6 +538,20 @@ public class UDPTransport extends TransportImpl {
         stats.createRequiredRateStat(STAT_PEER_COUNT_MAX, "UDP connection cap the peer count is measured against", "Transport [UDP]", RATES);
         stats.createRequiredRateStat("udp.peerExpired", "Peers expired in the last expire run", "Transport [UDP]", RATES);
         stats.createRequiredRateStat("udp.sentMessagesDepth", "Average outbound messages in flight per peer (depth)", "Transport [UDP]", RATES);
+        // Written by PeerState2 whenever the host we sent a path challenge to
+        // answers with something other than that challenge. It was being written
+        // before it was registered, so a peer's path-verification failures had no
+        // counter at all - only a throttled row that names one peer a minute.
+        stats.createRequiredRateStat(PeerState2.STAT_PATH_RESPONSE_MISMATCH,
+                                     "Path replies echoing no challenge", "Transport [UDP]", RATES);
+        // Both written by PeerState2 as it reassembles a multi-fragment message,
+        // and both lost their registration once: addRateData() drops the sample for
+        // a name nobody created, so inbound message latency and the fragment counts
+        // behind it were measured and thrown away.
+        stats.createRequiredRateStat(PeerState2.STAT_RECEIVED_COMPLETE_TIME,
+                                     "Full message receive time (ms)", "Transport [UDP]", RATES);
+        stats.createRequiredRateStat(PeerState2.STAT_RECEIVED_COMPLETE_FRAGMENTS,
+                                     "Fragments per full message (count)", "Transport [UDP]", RATES);
     }
 
     /**

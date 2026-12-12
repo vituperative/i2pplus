@@ -139,13 +139,6 @@ class OutboundMessageFragments {
         _context.statManager().createRequiredRateStat("udp.pathUnverified",
                 "Send window (CWIN bytes) when an unverified-path send freeze began",
                 "Transport [UDP]", UDPTransport.RATES);
-        // Written by PeerState2 whenever the host we sent a path challenge to
-        // answers with something other than that challenge. It was being written
-        // before it was registered, so a peer's path-verification failures had no
-        // counter at all - only a throttled row that names one peer a minute.
-        _context.statManager().createRequiredRateStat(PeerState2.STAT_PATH_RESPONSE_MISMATCH,
-                "Path responses from the host we challenged that echoed no challenge of ours",
-                "Transport [UDP]", UDPTransport.RATES);
         // Required, and registered here for the same reason as the two above:
         // the fragment-skip line it replaces ran at info once per fragment per
         // pass (28,731 records in an 18-minute ring) and is now debug detail, so

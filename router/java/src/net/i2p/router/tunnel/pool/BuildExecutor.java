@@ -1144,7 +1144,7 @@ public class BuildExecutor implements Runnable {
         // budget the network asked for look identical in the DEBUG row unless this
         // says which is which.
         stats.createRequiredRateStat(STAT_DEADLINE_CLAMPED,
-                                     "Build reply budget cut off by the headroom ceiling (ms)",
+                                     "Build budget cut off by its ceiling (ms)",
                                      "Tunnels", RATES);
         // The expiry scan charges an unanswered build's contacted hop a first-hop
         // strike; a reply that lands later contradicts that charge, and the strike

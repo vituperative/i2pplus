@@ -2,6 +2,7 @@ package net.i2p.router.transport.udp;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -118,5 +119,40 @@ public class UDPTransportStatRegistrationTest {
         for (String name : new String[] {"udp.peerCount", "udp.peerExpired", "udp.sentMessagesDepth",
                                          "udp.outboundQueueDepth", "udp.retransmitEvents"})
             assertNotNull(name + " must survive the move", stats.getRate(name));
+    }
+
+    /**
+     * <p>The counters added after the peer-count pass are registered as well. All
+     * three were being written before anything created the name, so the write was
+     * dropped and the condition read as never having happened: 4,954
+     * path-verification failures from one peer in 12.5 minutes, and every inbound
+     * message the transport reassembled, with nothing on the stats page for either.
+     */
+    @Test
+    public void thePathAndReassemblyCountersAreRegistered() {
+        StatManager stats = registeredStats();
+        for (String name : new String[] {PeerState2.STAT_PATH_RESPONSE_MISMATCH,
+                                         PeerState2.STAT_RECEIVED_COMPLETE_TIME,
+                                         PeerState2.STAT_RECEIVED_COMPLETE_FRAGMENTS})
+            assertNotNull(name + " must be registered, or addRateData() drops it silently",
+                          stats.getRate(name));
+    }
+
+    /**
+     * <p>Their descriptions fit a graph label. The stats page and the graph images
+     * both render the description, and a long one comes back truncated to an
+     * unreadable prefix; the tree's median description is 43 characters, so this
+     * family keeps to 45.
+     */
+    @Test
+    public void theNewDescriptionsFitAGraphLabel() {
+        StatManager stats = registeredStats();
+        for (String name : new String[] {PeerState2.STAT_PATH_RESPONSE_MISMATCH,
+                                         PeerState2.STAT_RECEIVED_COMPLETE_TIME,
+                                         PeerState2.STAT_RECEIVED_COMPLETE_FRAGMENTS}) {
+            String description = stats.getRate(name).getDescription();
+            assertTrue(name + " description is " + description.length() + " chars",
+                       description.length() <= 45);
+        }
     }
 }

@@ -4850,6 +4850,71 @@ class Connection {
     }
 
     /**
+     * <p>The row for a stream closed because its oldest unacked packet ran out its
+     * wall-clock budget while the peer stayed silent.
+     * <p>The destination is named because the throttle key is per destination: a row
+     * that did not say which stream it closed would be the only way to tell, and the
+     * suppressor writes one row per destination per minute.
+     *
+     * @param peer the remote destination, in its bracketed hash form
+     * @param stalledMs how long the path has been stuck, measured from the anchor
+     * @param packetAgeMs how long the head packet itself has been unacked, equal to
+     *                    {@code stalledMs} unless the path was re-anchored
+     * @return the row, with the packet age on a continuation line only where it
+     *         differs from the path age
+     * @since 0.9.72+
+     */
+    static String stallForcingRow(String peer, long stalledMs, long packetAgeMs) {
+        return "Oldest unacked packet stalled -> Forcing disconnect for " + peer +
+               " * Stalled on this path: " + DataHelper.formatDuration(stalledMs) +
+               (packetAgeMs == stalledMs
+                ? ""
+                : "\n* Packet unacked for: " + DataHelper.formatDuration(packetAgeMs));
+    }
+
+    /**
+     * <p>The row for a stream left to retransmit: its oldest unacked packet is stuck,
+     * but the peer answered inside the inactivity window, so the session is not dead.
+     * <p>The destination is named on the first line. Without it the row is a
+     * router-wide statement about a stream nobody can identify, and one badly-behaved
+     * destination owns the throttle: measured over 115 minutes, 91 of these rows all
+     * named nobody and all belonged to a single destination, while the collapsed
+     * counts beside them hid every other stalled stream.
+     *
+     * @param peer the remote destination, in its bracketed hash form
+     * @param stalledMs how long the path has been stuck, measured from the anchor
+     * @param lastReceivedMs how long since anything was received from the peer
+     * @param resends how many times the head packet has been sent, the depth of the
+     *                hole that separates a stall which closes from one that does not
+     * @return the row, with the two ages and the resend count on continuation lines
+     * @since 0.9.72+
+     */
+    static String stallHeldRow(String peer, long stalledMs, long lastReceivedMs, int resends) {
+        return "Oldest unacked packet stalled -> Holding the stream for " + peer +
+               "\n* Silence under the inactivity window * Last received: " +
+               DataHelper.formatDuration(lastReceivedMs) +
+               "\n* Stalled on this path: " + DataHelper.formatDuration(stalledMs) +
+               " * Resends: " + resends;
+    }
+
+    /**
+     * <p>The row for a stream closed because the peer said nothing at all for the
+     * whole inactivity window.
+     *
+     * @param peer the remote destination, in its bracketed hash form
+     * @param silentMs how long the peer has been silent
+     * @param windowMs the inactivity window that was exceeded
+     * @return the row, with both durations so the reader can compare the silence
+     *         against the budget it ran past
+     * @since 0.9.72+
+     */
+    static String peerSilentRow(String peer, long silentMs, long windowMs) {
+        return "Peer silent for the full inactivity window -> Forcing disconnect for " + peer +
+               "\n* Silent for: " + DataHelper.formatDuration(silentMs) +
+               " * Window: " + DataHelper.formatDuration(windowMs);
+    }
+
+    /**
      * <p>This sends all 'normal' packets (acks and data) for the first time.
      * Retransmits are done in ResendPacketEvent below.
      * Resets, pings, and pongs are done elsewhere in this class,
@@ -7701,6 +7766,12 @@ synchronized boolean checkRetransmitStall() {
             long anchor = stuckLifetimeAnchor(createdOn, _pathReanchoredOn);
             long inactivityWindow = silenceWindowMs();
             long stallBudget = _options.getStallGiveupMs();
+            // The throttle key carries the destination. A single key for the whole
+            // router lets one stalled stream own the throttle and collapse every
+            // other stream's stall into its count: measured over 115 minutes, 91
+            // rows and every collapsed count belonged to one destination, and no
+            // row said which.
+            String tag = remoteTag();
             if (stuckLifetimeExceeded(stallBudget, now, anchor)) {
                 if (sendStallIsFatal(stallBudget, now, anchor, _lastReceivedOn,
                                      (int) inactivityWindow)) {
@@ -7710,13 +7781,9 @@ synchronized boolean checkRetransmitStall() {
                     // printed when they differ, because the shorter one is what this
                     // decision measured and a reader comparing the line against the
                     // configured budget has to be able to tell which is which.
-                    _log.warnThrottled("connStalled",
-                                       "Oldest unacked packet stalled -> Forcing disconnect for " +
-                                       getRemotePeerString() +
-                                       " * Stalled on this path: " + DataHelper.formatDuration(now - anchor) +
-                                       (anchor == createdOn ? "" :
-                                        "\n* Packet unacked for: " +
-                                        DataHelper.formatDuration(now - createdOn)));
+                    _log.warnThrottled("connStalled-" + tag,
+                                       stallForcingRow(getRemotePeerString(), now - anchor,
+                                                       now - createdOn));
                     return true;
                 }
                 // The peer answered inside the inactivity window, so the session is
@@ -7725,18 +7792,15 @@ synchronized boolean checkRetransmitStall() {
                 // disconnect row leaves no trace at all. The head packet's send count
                 // says how deep the hole is, which is the one number that separates a
                 // hole that closes from one that does not.
-                _log.warnThrottled("connStallHeld",
-                                   "Oldest unacked packet stalled -> Holding the stream, silence under the inactivity window" +
-                                   "\n* Stalled on this path: " + DataHelper.formatDuration(now - anchor) +
-                                   " * Last received: " + DataHelper.formatDuration(now - _lastReceivedOn) +
-                                   " * Resends: " + first.getValue().getNumSends());
+                _log.warnThrottled("connStallHeld-" + tag,
+                                   stallHeldRow(getRemotePeerString(), now - anchor,
+                                                now - _lastReceivedOn,
+                                                first.getValue().getNumSends()));
             }
             if (remoteSilentTooLong(_lastReceivedOn, (int) inactivityWindow, now)) {
-                _log.warnThrottled("connPeerSilent",
-                                   "Peer silent for the full inactivity window -> Forcing disconnect for " +
-                                   getRemotePeerString() +
-                                   "\n* Silent for: " + DataHelper.formatDuration(now - _lastReceivedOn) +
-                                   " * Window: " + DataHelper.formatDuration(inactivityWindow));
+                _log.warnThrottled("connPeerSilent-" + tag,
+                                   peerSilentRow(getRemotePeerString(),
+                                                 now - _lastReceivedOn, inactivityWindow));
                 return true;
             }
             return false;

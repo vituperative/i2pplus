@@ -46,14 +46,20 @@ import com.thetransactioncompany.jsonrpc2.JSONRPC2Error;
  *
  * <p id="map">The mapping between JSON and Java entities (as defined by the
  * underlying JSON.simple library):
- * <pre>
- *     true|false  &lt;---&gt;  java.lang.Boolean
- *     number      &lt;---&gt;  java.lang.Number
- *     string      &lt;---&gt;  java.lang.String
- *     array       &lt;---&gt;  java.util.List
- *     object      &lt;---&gt;  java.util.Map
- *     null        &lt;---&gt;  null
- * </pre>
+ * <table class="doc-table">
+ * <caption>JSON to Java entity mapping</caption>
+ * <thead>
+ * <tr><th scope="col">In JSON</th><th scope="col">In Java</th></tr>
+ * </thead>
+ * <tbody>
+ * <tr><td><code>true</code> or <code>false</code></td><td>{@link java.lang.Boolean}</td></tr>
+ * <tr><td>number</td><td>{@link java.lang.Number}</td></tr>
+ * <tr><td>string</td><td>{@link java.lang.String}</td></tr>
+ * <tr><td>array</td><td>{@link java.util.List}</td></tr>
+ * <tr><td>object</td><td>{@link java.util.Map}</td></tr>
+ * <tr><td>null</td><td><code>null</code></td></tr>
+ * </tbody>
+ * </table>
  *
  * <p>The JSON-RPC 2.0 specification and user group forum can be found
  * <a href="https://groups.google.com/group/json-rpc">here</a>.

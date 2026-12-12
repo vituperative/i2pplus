@@ -41,8 +41,12 @@ PRE_CLOSE = re.compile(r'</pre\b')
 # Vendored / third-party code keeps its upstream style (see AGENTS.md), so the
 # tree-wide sweep leaves it alone. Matched against the path with a separator on
 # each side so `apps/jetty` cannot match a house directory named `myjetty`.
+# The Java Service Wrapper sources under installer/lib/wrapper/cache are the
+# upstream distribution, shipped so the installer can be rebuilt; our own
+# installer code (installer/java, installer/tools, the izpack patches) is not.
 VENDORED = re.compile(
-    r'(?:^|/)(?:org/(?:bouncycastle|cybergarage|freenetproject|xlattice|jfree|jrob|rrd4j)'
+    r'(?:^|/)(?:org/(?:bouncycastle|cybergarage|freenetproject|xlattice|jfree|jrob|rrd4j'
+    r'|tanukisoftware)'
     r'|apps/(?:jrobin|pack200|jetty|routerconsole/java/src/edu)'
     r'|core/java/src/(?:gnu|org/json)'
     r'|apps/addressbook/java/src/net/metanotion'

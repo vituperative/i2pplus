@@ -1384,12 +1384,17 @@ def test_pad_vendored_excluded():
                      'router/java/src/org/xlattice/crypto/filters/BloomSHA1.java',
                      'core/java/src/gnu/crypto/impl/Foo.java',
                      'router/java/src/com/southernstorm/noise/protocol/CipherState.java',
-                     'apps/i2pcontrol/java/com/thetransactioncompany/jsonrpc2/JSONRPC2Response.java'):
+                     'apps/i2pcontrol/java/com/thetransactioncompany/jsonrpc2/JSONRPC2Response.java',
+                     'installer/lib/wrapper/cache/wrapper_3.7.4_src/src/java/'
+                     'org/tanukisoftware/wrapper/WrapperSimpleApp.java'):
         ok('pad model skips vendored: %s' % vendored.split('/')[-1],
            padmodel.is_vendored(vendored), vendored)
     for house in ('router/java/src/net/i2p/router/Tuner.java',
                   'core/java/src/net/i2p/util/ByteArrayStream.java',
-                  'apps/routerconsole/java/src/net/i2p/router/web/DeadlockDetector.java'):
+                  'apps/routerconsole/java/src/net/i2p/router/web/DeadlockDetector.java',
+                  'installer/java/src/net/i2p/installer/Main.java',
+                  'installer/lib/izpack/5/patches/java/src/net/i2p/installer/'
+                  'LocalizedHTMLInfoPanel.java'):
         ok('pad model checks house code: %s' % house.split('/')[-1],
            not padmodel.is_vendored(house), house)
 

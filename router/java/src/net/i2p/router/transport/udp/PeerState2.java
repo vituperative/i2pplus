@@ -1537,10 +1537,16 @@ public class PeerState2 extends PeerState implements SSU2Payload.PayloadCallback
                         messagePartiallyReceived();
                     } else {
                         if (_log.shouldWarn()) {
-                            _log.warn("[SSU] Path response from an unexpected address -> Keeping the peer address"
-                                      + "\n* Peer: " + toShortString()
-                                      + "\n* Expected: " + _pendingRemoteHostId
-                                      + " * Received from: " + from);
+                            // Throttled per peer: one peer ran this branch 4,954 times
+                            // in 12.5 minutes - 6.6 rows a second, 14,862 log lines -
+                            // while its replies kept arriving for a challenge we had
+                            // already replaced. A global key names one peer of the set
+                            // and hides the rest.
+                            _log.warnThrottled("ssu-path-no-challenge-" + _remotePeer.toShortBase64(),
+                                               "[SSU] Path response rejected -> It answers no challenge we sent"
+                                               + "\n* " + toShortString()
+                                               + "\n* Expected: " + _pendingRemoteHostId
+                                               + " * Received from: " + from);
                         }
                         // Track port hopping attempts, charged to the address the path response
                         // arrived on - the hosts the peer published in its own RouterInfo prove

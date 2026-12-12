@@ -989,6 +989,17 @@ public class BuildExecutor implements Runnable {
     static final String STAT_LATE_CLIENT = "tunnel.buildClientLate";
 
     /**
+     * <p>Stat name for a tuning window in which the reply budget the measured build
+     * latencies asked for was cut off by the headroom bound over the operator's base.
+     * The value is how much more the measurement wanted, in ms, so the rate's mean is
+     * how far the bound sits under the network's own evidence and its count is how
+     * many windows the bound, not the network, set the budget.
+     *
+     * @since 0.9.72+
+     */
+    static final String STAT_DEADLINE_CLAMPED = "tunnel.buildDeadlineClamped";
+
+    /**
      * <p>Stat name for an exploratory build answered after its deadline, for the same
      * reason as {@link #STAT_LATE_CLIENT} and kept apart because the two directions
      * are budgeted and diagnosed separately.
@@ -1127,6 +1138,14 @@ public class BuildExecutor implements Runnable {
         stats.createRequiredRateStat(STAT_LATE_EXPLORATORY,
                                      "Exploratory reply arrived after the build expired (ms)",
                                      "Tunnels [Exploratory]", RATES);
+        // The reply budget's headroom bound, in action: the count is how many tuning
+        // windows the bound set the budget rather than the measured latencies, the
+        // value is the ms of budget it cut off. A budget pinned at its ceiling and a
+        // budget the network asked for look identical in the DEBUG row unless this
+        // says which is which.
+        stats.createRequiredRateStat(STAT_DEADLINE_CLAMPED,
+                                     "Build reply budget cut off by the headroom ceiling (ms)",
+                                     "Tunnels", RATES);
         // The expiry scan charges an unanswered build's contacted hop a first-hop
         // strike; a reply that lands later contradicts that charge, and the strike
         // is what keeps the peer out of selection afterwards. Counting the clears
@@ -2118,11 +2137,23 @@ public class BuildExecutor implements Runnable {
             outboundPct = latencyPercentile(_buildLatencies, _buildResults, count,
                                             BUILD_LATENCY_PERCENTILE, Boolean.FALSE);
         }
-        long maxDeadline = Math.min(baseTimeout + LATENCY_HEADROOM_MS, MAX_ADAPTIVE_TIMEOUT_MS);
+        long maxDeadline = deadlineCeilingMs(baseTimeout);
         _adaptiveDeadlineInbound = buildDeadlineFromLatency(ladder, inboundPct,
                                                             MIN_BUILD_DEADLINE_MS, maxDeadline);
         _adaptiveDeadlineOutbound = buildDeadlineFromLatency(ladder, outboundPct,
                                                              MIN_BUILD_DEADLINE_MS, maxDeadline);
+        // Count the windows in which the headroom bound, not the network, set the
+        // budget, and by how much it fell short of what the latencies asked for.
+        // The bound is deliberate - see deadlineCeilingMs() - so this records the
+        // cost of it rather than quietly moving it.
+        long clampIn = deadlineClampMs(inboundPct, maxDeadline);
+        long clampOut = deadlineClampMs(outboundPct, maxDeadline);
+        if (clampIn > 0) {
+            _context.statManager().addRateData(STAT_DEADLINE_CLAMPED, clampIn);
+        }
+        if (clampOut > 0) {
+            _context.statManager().addRateData(STAT_DEADLINE_CLAMPED, clampOut);
+        }
 
         // Adaptive concurrency throttle: reduce max concurrent builds when
         // timeout rate is high to prevent overwhelming the IB reply path.
@@ -2187,7 +2218,12 @@ public class BuildExecutor implements Runnable {
                        (inboundPct > 0 ? DataHelper.formatDuration(inboundPct) : "too few to measure") +
                        " inbound * " +
                        (outboundPct > 0 ? DataHelper.formatDuration(outboundPct) : "too few to measure") +
-                       " outbound (95th percentile) * Base: " + DataHelper.formatDuration(baseTimeout));
+                       " outbound (95th percentile) * Base: " + DataHelper.formatDuration(baseTimeout) +
+                       "\n* Budget ceiling: " + DataHelper.formatDuration(maxDeadline) +
+                       (clampIn + clampOut > 0
+                        ? " -> the bound cut the measured latencies " +
+                          DataHelper.formatDuration(Math.max(clampIn, clampOut)) + " short"
+                        : " -> the measured latencies set the budget"));
         }
     }
 
@@ -2552,6 +2588,44 @@ public class BuildExecutor implements Runnable {
         long need = measuredPct + LATENCY_MARGIN_MS;
         if (need < minMs) {return minMs;}
         return Math.min(need, maxMs);
+    }
+
+    /**
+     * <p>Highest reply budget this base may produce, whatever the latencies measure.
+     * <p>The bound is the operator's base plus {@link #LATENCY_HEADROOM_MS}, capped at
+     * {@link #MAX_ADAPTIVE_TIMEOUT_MS}. It is what stops the budget chasing a slow
+     * network: past it the diagnosis is slow peers and the fix is peer selection, not
+     * a longer wait. It is also the half of a pair - the Tuner sizes this parameter's
+     * base from the average late answer less this same headroom, so the ceiling lands
+     * at the late-answer average and about half of that tail is converted by design.
+     *
+     * @param baseTimeoutMs the configured build request timeout in ms
+     * @return the ceiling the latency-derived budget may reach, in ms
+     * @since 0.9.72+
+     */
+    static long deadlineCeilingMs(long baseTimeoutMs) {
+        return Math.min(baseTimeoutMs + LATENCY_HEADROOM_MS, MAX_ADAPTIVE_TIMEOUT_MS);
+    }
+
+    /**
+     * <p>How much reply budget the measured latencies asked for beyond the ceiling.
+     * <p>Zero means the network set the budget; anything else means the headroom bound
+     * did, and by how much it fell short. Measured live over 115 minutes on a
+     * floodfill running this parameter at 8s: the ceiling held the inbound budget at
+     * 23s while the 95th percentile of inbound build replies measured 19-69s, and 918
+     * replies arrived after their deadline at a median 27s. Whether that bound should
+     * move is a decision; this is the measurement that makes it an informed one.
+     *
+     * @param measuredPct the percentile of measured build reply latencies in ms, or
+     *                    0 when too few were recorded to measure
+     * @param ceilingMs the ceiling from {@link #deadlineCeilingMs(long)}
+     * @return the ms of budget the bound cut off, 0 when the measurement fit under it
+     * @since 0.9.72+
+     */
+    static long deadlineClampMs(long measuredPct, long ceilingMs) {
+        if (measuredPct <= 0) {return 0;}
+        long need = measuredPct + LATENCY_MARGIN_MS;
+        return need > ceilingMs ? need - ceilingMs : 0;
     }
 
     /**

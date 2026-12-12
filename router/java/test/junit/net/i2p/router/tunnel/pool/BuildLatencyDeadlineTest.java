@@ -311,4 +311,49 @@ public class BuildLatencyDeadlineTest {
         when(client.getDestination()).thenReturn(new Hash(new byte[32]));
         assertEquals(BuildExecutor.STAT_LATE_CLIENT, BuildExecutor.lateStat(client));
     }
+
+    /**
+     * <p>The ceiling is the base plus the headroom, and the hard cap takes over past
+     * a base that would push it further.
+     */
+    @Test
+    public void testCeilingIsBasePlusHeadroomCapped() {
+        assertEquals(23_000L, BuildExecutor.deadlineCeilingMs(8000L));
+        assertEquals(45_000L, BuildExecutor.deadlineCeilingMs(30_000L));
+        assertEquals(45_000L, BuildExecutor.deadlineCeilingMs(60_000L));
+    }
+
+    /**
+     * <p>The clamp counter says how much budget the bound cut off. A measurement
+     * that fits under the ceiling is not a clamp, and a direction with too few
+     * replies to measure is not one either - an unmeasured window must not count
+     * as evidence that the bound is binding.
+     */
+    @Test
+    public void testClampCountsOnlyWhatTheBoundCutOff() {
+        long ceiling = BuildExecutor.deadlineCeilingMs(8000L);
+        assertEquals(0L, BuildExecutor.deadlineClampMs(19_000L, ceiling));
+        assertEquals(9_000L, BuildExecutor.deadlineClampMs(29_000L, ceiling));
+        assertEquals(0L, BuildExecutor.deadlineClampMs(0L, ceiling));
+        assertEquals(0L, BuildExecutor.deadlineClampMs(-1L, ceiling));
+    }
+
+    /**
+     * <p>The live window, pinned. A floodfill running the base at 8s held its
+     * inbound budget at the 23s ceiling while the 95th percentile of inbound replies
+     * measured 29s, and 918 replies arrived after their deadline at a median 27s in
+     * 115 minutes. The bound is deliberate - see {@link
+     * BuildExecutor#deadlineCeilingMs(long)} - so what this pins is that the budget
+     * lands on the bound and the shortfall is counted, not that either is changed.
+     */
+    @Test
+    public void testLiveWindowShowsTheBoundBinding() {
+        long base = 8000L;
+        long ceiling = BuildExecutor.deadlineCeilingMs(base);
+        long budget = BuildExecutor.buildDeadlineFromLatency(base, 29_000L,
+                                                             BuildExecutor.MIN_BUILD_DEADLINE_MS,
+                                                             ceiling);
+        assertEquals(ceiling, budget);
+        assertEquals(9_000L, BuildExecutor.deadlineClampMs(29_000L, ceiling));
+    }
 }

@@ -2310,8 +2310,9 @@ public class Tuner extends SimpleTimer2.TimedEvent {
     }
 
     /**
-     * <p>The pinned parameters by name, one DEBUG row, so a tally of 92 can be read
-     * without opening autotune.config.
+     * <p>The pinned parameters by name, one DEBUG row: a header naming how many are
+     * held, then one parameter per continuation line, so a tally of 92 can be read
+     * without opening autotune.config and no rendered line runs past the log page.
      * <p>Each name carries why the Tuner thinks it is pinned, because the reasons
      * get opposite fixes: a parameter that never read its signal needs the signal
      * fixed, one whose factory default falls outside its range needs the range
@@ -2321,8 +2322,7 @@ public class Tuner extends SimpleTimer2.TimedEvent {
      * one, because its pin has been held for minutes, not the sixteen the headline
      * count measures.
      *
-     * @return the names with the bound each is held at and the reason, capped at a
-     *         screenful
+     * @return the header, then one line per named parameter, capped at a screenful
      */
     private String listPinnedParams() {
         StringBuilder buf = new StringBuilder(512);
@@ -2341,20 +2341,59 @@ public class Tuner extends SimpleTimer2.TimedEvent {
             if (shown >= PINNED_LIST_LIMIT)
                 continue;
             shown++;
-            if (buf.length() > 0)
-                buf.append(" * ");
-            buf.append(param.getName()).append(bp.getPinnedBound() < 0 ? " at minimum" : " at maximum");
-            if (fast)
-                buf.append(" fast cycle");
-            if (BaseParam.pinnedWithoutSignal(bp._statName, bp.getEvidenceCycles()))
-                buf.append(" no signal");
-            else if (bp._factoryDefault != BaseParam.revertTarget(bp._factoryDefault, bp._min, bp._max))
-                buf.append(" default out of range");
-            if (bp.getDeadLeverMoves() >= DEAD_LEVER_MOVES)
-                buf.append(" signal unmoved");
+            buf.append("\n* ").append(pinnedParamEntry(param.getName(), bp.getPinnedBound() < 0, fast,
+                                                      BaseParam.pinnedWithoutSignal(bp._statName,
+                                                                                    bp.getEvidenceCycles()),
+                                                      bp._factoryDefault !=
+                                                      BaseParam.revertTarget(bp._factoryDefault, bp._min, bp._max),
+                                                      bp.getDeadLeverMoves() >= DEAD_LEVER_MOVES));
         }
-        if (pinned > shown)
-            buf.append(" * Remaining params: ").append(pinned - shown);
+        return pinnedParamsHeader(shown, pinned) + buf;
+    }
+
+    /**
+     * <p>Header of the pinned-parameter DEBUG row: what the row is and how many of
+     * the pinned set it goes on to name.
+     *
+     * @param shown how many parameters the row names
+     * @param pinned how many are pinned
+     * @return the header line, ending in an arrow pointing at the count
+     * @since 0.9.72+
+     */
+    static String pinnedParamsHeader(int shown, int pinned) {
+        if (pinned == 0)
+            return "Pinned parameters by name -> none";
+        if (pinned == shown)
+            return "Pinned parameters by name -> " + shown;
+        return "Pinned parameters by name -> " + shown + " of " + pinned;
+    }
+
+    /**
+     * <p>One pinned parameter's entry in the DEBUG row: the name, the bound it sits
+     * on, then every reason the Tuner has for thinking the range is holding it. The
+     * reasons are joined with commas so one parameter is one rendered line.
+     *
+     * @param name the parameter's config name
+     * @param atMinimum true at the low bound, false at the high one
+     * @param fastCycle true when the 5s cycle tunes it, so its pin is minutes old
+     * @param noSignal true when the parameter's stat has never produced a number
+     * @param defaultOutsideRange true when the factory default falls outside the band
+     * @param signalUnmoved true when its own moves never moved the signal it reads
+     * @return the entry, with no line break in it
+     * @since 0.9.72+
+     */
+    static String pinnedParamEntry(String name, boolean atMinimum, boolean fastCycle, boolean noSignal,
+                                   boolean defaultOutsideRange, boolean signalUnmoved) {
+        StringBuilder buf = new StringBuilder(96);
+        buf.append(name).append(atMinimum ? " at minimum" : " at maximum");
+        if (fastCycle)
+            buf.append(", fast cycle");
+        if (noSignal)
+            buf.append(", no signal");
+        else if (defaultOutsideRange)
+            buf.append(", default out of range");
+        if (signalUnmoved)
+            buf.append(", signal unmoved");
         return buf.toString();
     }
 
